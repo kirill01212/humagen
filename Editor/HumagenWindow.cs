@@ -386,6 +386,7 @@ namespace PapaNov.Humagen.Editor
         {
             var menu = new GenericMenu();
             menu.AddItem(new GUIContent("Prefab…"), false, () => Export(false));
+            menu.AddItem(new GUIContent("Prefab (readable meshes)…"), false, () => Export(false, true));
             if (CharacterExport.FbxAvailable) menu.AddItem(new GUIContent("FBX…"), false, () => Export(true));
             else menu.AddDisabledItem(new GUIContent("FBX… (install com.unity.formats.fbx)"));
             menu.ShowAsContext();
@@ -393,13 +394,18 @@ namespace PapaNov.Humagen.Editor
 
         void Export(bool fbx)
         {
+            Export(fbx, false);
+        }
+
+        void Export(bool fbx, bool keepMeshesReadable)
+        {
             string path = EditorUtility.SaveFilePanelInProject(fbx ? "Export character FBX" : "Export character prefab",
                 "Character", fbx ? "fbx" : "prefab", "Choose a location inside Assets.");
             if (string.IsNullOrEmpty(path)) return;
             try
             {
                 var preset = CharacterPreset.FromJson(presetJson);
-                var asset = fbx ? CharacterExport.ExportFbx(preset, path) : CharacterExport.ExportPrefab(preset, path);
+                var asset = fbx ? CharacterExport.ExportFbx(preset, path) : CharacterExport.ExportPrefab(preset, path, 0, keepMeshesReadable);
                 EditorGUIUtility.PingObject(asset);
                 Notice(fbx ? "FBX exported as Humanoid." : "Prefab exported.");
             }

@@ -65,9 +65,11 @@ namespace PapaNov.Humagen.Editor
         }
 
         /// <summary>Save a prefab with skinned meshes, skeleton, materials and, when the
-        /// Animation module is present, an Animator with the Humanoid Avatar.</summary>
+        /// Animation module is present, an Animator with the Humanoid Avatar.
+        /// Meshes are compressed and made non-readable by default to save memory;
+        /// pass keepMeshesReadable: true to keep them readable.</summary>
         /// <returns>The saved prefab asset.</returns>
-        public static GameObject ExportPrefab(CharacterPreset preset, string prefabPath, float armLift = 0)
+        public static GameObject ExportPrefab(CharacterPreset preset, string prefabPath, float armLift = 0, bool keepMeshesReadable = false)
         {
             prefabPath = Normalize(prefabPath, ".prefab");
             string name = Path.GetFileNameWithoutExtension(prefabPath);
@@ -104,10 +106,61 @@ namespace PapaNov.Humagen.Editor
                         {
                             mesh = Object.Instantiate(renderer.sharedMesh);
                             mesh.name = name + " " + renderer.name;
+                            MeshUtility.SetMeshCompression(mesh, ModelImporterMeshCompression.Low); // Low (16-bit) keeps procedural garment UVs and detail flags intact.
                             meshes[renderer.sharedMesh] = mesh;
                             saved.Add(mesh);
                         }
                         renderer.sharedMesh = mesh;
+                        var shared = renderer.sharedMaterials;
+                        for (int i = 0; i < shared.Length; i++)
+                        {
+                            if (!shared[i]) continue;
+                            if (!materials.TryGetValue(shared[i], out var material))
+                            {
+                                material = new Material(shared[i]) { name = name + " " + shared[i].name };
+                                foreach (string property in material.GetTexturePropertyNames())
+                                {
+                                    var texture = material.GetTexture(property);
+                                    if (!texture || EditorUtility.IsPersistent(texture)) continue;
+                                    if (!textures.TryGetValue(texture, out var stored))
+                                    {
+                                        if (!(texture is Texture2D) || !texture.isReadable)
+                                            throw new InvalidOperationException("Cannot store generated texture " + texture.name);
+                                        stored = Object.Instantiate(texture);
+                                        stored.name = name + " " + property.TrimStart('_');
+                                        textures[texture] = stored;
+                                        saved.Add(stored);
+                                    }
+                                    material.SetTexture(property, stored);
+                                }
+                                materials[shared[i]] = material;
+                                saved.Add(material);
+                            }
+                            shared[i] = material;
+                        }
+                        renderer.sharedMaterials = shared;
+                    }
+                    // The rigid hair mesh is a plain MeshRenderer under the
+                    // Head bone. Store it with the same dictionaries.
+                    foreach (var renderer in copy.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (!renderer.enabled ||
+                            !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh)
+                        {
+                            Object.DestroyImmediate(renderer.gameObject);
+                            continue;
+                        }
+                        if (!meshes.TryGetValue(filter.sharedMesh, out var mesh))
+                        {
+                            mesh = Object.Instantiate(filter.sharedMesh);
+                            mesh.name = name + " " + renderer.name;
+                            // The compact hair mesh (40 B/vertex, SNorm8/Float16/UNorm8) is already packed,
+                            // so Unity leaves its m_MeshCompression as Off; UploadMeshData + m_IsReadable=false
+                            // below still apply to every mesh in meshes.Values, hair included.
+                            meshes[filter.sharedMesh] = mesh;
+                            saved.Add(mesh);
+                        }
+                        filter.sharedMesh = mesh;
                         var shared = renderer.sharedMaterials;
                         for (int i = 0; i < shared.Length; i++)
                         {
@@ -142,6 +195,22 @@ namespace PapaNov.Humagen.Editor
                     if (AssetDatabase.LoadMainAssetAtPath(dataPath)) AssetDatabase.DeleteAsset(dataPath);
                     AssetDatabase.CreateAsset(main, dataPath);
                     foreach (var item in saved) AssetDatabase.AddObjectToAsset(item, dataPath);
+                    if (!keepMeshesReadable)
+                    {
+                        foreach (var mesh in meshes.Values)
+                        {
+                            mesh.UploadMeshData(true);
+                            using (var so = new SerializedObject(mesh))
+                            {
+                                var prop = so.FindProperty("m_IsReadable");
+                                if (prop != null && prop.boolValue)
+                                {
+                                    prop.boolValue = false;
+                                    so.ApplyModifiedPropertiesWithoutUndo();
+                                }
+                            }
+                        }
+                    }
                     AssetDatabase.SaveAssets();
                     var prefab = PrefabUtility.SaveAsPrefabAsset(copy, prefabPath, out bool success);
                     if (!success || !prefab) throw new InvalidOperationException("Prefab save failed: " + prefabPath);
@@ -177,6 +246,10 @@ namespace PapaNov.Humagen.Editor
                     foreach (var animator in copy.GetComponentsInChildren<Animator>(true)) Object.DestroyImmediate(animator);
                     foreach (var renderer in copy.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                         if (!renderer.sharedMesh || !renderer.enabled) Object.DestroyImmediate(renderer.gameObject);
+                    foreach (var renderer in copy.GetComponentsInChildren<MeshRenderer>(true))
+                        if (!renderer.enabled ||
+                            !renderer.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh)
+                            Object.DestroyImmediate(renderer.gameObject);
                     string written = FbxWriter(copy, Path.GetFullPath(fbxPath));
                     if (string.IsNullOrEmpty(written) || !File.Exists(fbxPath))
                         throw new InvalidOperationException("FBX export failed: " + fbxPath);

@@ -20,11 +20,14 @@ void GroomCoordinates() {
             shape[i] = Vec(arc - p.x, along - p.y, Smooth(1.588f, 1.569f, p.y));
         }
         // Ribbon always appends left/right pairs in root-to-tip order.
-        if (uv.z < 7 || uv.x != 0) continue;
+        // The scalp shell (8.35) is a triangle soup with per-vertex
+        // tangents stored separately below.
+        if (uv.z < 7 || uv.z == 8.35f || uv.x != 0) continue;
         Vec prev = centre(uv.y == 0 ? i : i - 2);
         Vec next = centre(uv.y == 1 ? i : i + 2);
         shape[i] = shape[i + 1] = (next - prev).unit();
     }
+    for (auto &[idx, tan] : shellTangents) shape[idx] = tan;
 }
 
 float Hairline(Vec p) {
@@ -133,9 +136,23 @@ void Comb(Vec p, Vec n, Vec direction, float length, float width, float lift, fl
           Color tint, int steps, float kind, Binding binding) {
     auto across = Cross(n, direction).unit();
     if (across == Vec{}) return;
-    if (scene) {
-        steps = std::clamp((steps + 2) / 3, 2, 5);
-        width *= kind == 8 ? 1.95f : 1.60f;
+    // Variant B macro-cards (the sole hair system). The seed is detail.w
+    // and selects the atlas row: 0 dense base, 1 sculpted bundles,
+    // 2 separated curls/texture, 3 flyaways. Layer widths and segment
+    // caps are per row and per profile; Scene cards are wider, fewer.
+    int row = std::clamp(int(seed * 4.f), 0, 3);
+    if (kind == 8) {
+        static const float kMul[2][4] = {{2.0f, 1.25f, 1.10f, 1.15f}, {2.7f, 1.75f, 1.50f, 1.35f}};
+        width *= kMul[scene ? 1 : 0][row];
+        bool quiffFront = face.hair == HairStyle::Quiff && p.z > .028f && p.y > 1.69f;
+        int cap = row == 1 && quiffFront ? 5 : 4;
+        steps = std::min(steps, cap);
+    } else {
+        // Beard / temple-fade cards (kinds 9, 9.4): inner base Row 0,
+        // outer texture Row 2, feather edges Row 3.
+        static const float kMul[2][4] = {{1.45f, 1.20f, 1.05f, 1.00f}, {2.0f, 1.75f, 1.50f, 1.40f}};
+        width *= kMul[scene ? 1 : 0][row];
+        steps = std::min(steps, 3);
     }
     float fall = kind == 8 ? length * length * (4.2f + seed * 1.7f) : 0;
     // Only the crown holds its lift; the sides stay combed flat to the tail.
@@ -177,14 +194,18 @@ void Comb(Vec p, Vec n, Vec direction, float length, float width, float lift, fl
 void Curl(Vec root, Vec n, Vec flow, float scale, float r, float w, Color tint, Binding binding) {
     auto axis = Cross(n, flow).unit();
     if (axis == Vec{}) return;
-    float radius = scale * (.00231f + .00434f * r);
-    float width = Min(.00114f * scale, .18f * radius) * (scene ? 1.82f : 1.f);
+    float radius = scale * (.00231f + .00434f * r) * 1.14f;
+    // Moderately narrow spiral cards (not flat wide paddles): Row 2
+    // rings below, wider and coarser in Scene, thinner and finer in
+    // Portrait. Vary radius/height/angle for air gaps between curls.
+    float width = Min(.00114f * scale, .18f * radius) * (scene ? 2.10f + .30f * w : 1.55f + .30f * w);
     // Return the tip into the neighbouring curl. Its outside
     // edge is the middle of the coil, not a row of loose ends.
     float arc = 3.27f + 2.37f * Grain((int)(r * 7654 + w * 221));
     float stretch = .77f + .71f * Grain((int)(r * 12007));
     int steps = std::clamp((int)std::ceil(arc * std::sqrt(radius / .00069f)), 10, 17);
-    if (scene) steps = (steps + 1) / 2;
+    if (scene) steps = std::clamp(steps / 2, 4, 5);
+    else steps = std::clamp(steps - 6, 6, 7);
     for (int i = 0; i <= steps; i++) {
         float t = (float)i / steps, theta = t * arc;
         float x = std::sin(theta), y = std::cos(theta);
@@ -199,12 +220,14 @@ void Curl(Vec root, Vec n, Vec flow, float scale, float r, float w, Color tint, 
         auto core = radial * (radius * .042f * std::sin(t * PI));
         p += core;
         auto across = (axis * 1.08f + radial * (.42f + .28f * w)) * (width * (1 - .63f * t * t)) + core;
-        auto pigment = Shade(tint, .77f + .62f * (1 - y) * .5f);
-        Ribbon(p, across, t, pigment, 8, w, binding, n);
+        auto pigment = Shade(tint, .86f + .64f * (1 - y) * .5f);
+        // Main coil rings sample the separated-curl row (Row 2).
+        Ribbon(p, across, t, pigment, 8, .5f + .24f * w, binding, n);
     }
-    if (r > (scene ? .83f : .21f))
+    // External flyaway curls sample the feather row (Row 3).
+    if (r > (scene ? .65f : .50f))
         Comb(root, n, (axis * .72f + flow).unit(), 2.16f * radius, .235f * radius, 1.64f * radius,
-             radius * (w - .5f), r, Shade(tint, .79f), 2, 8, binding);
+             radius * (w - .5f), .75f + .24f * r, Shade(tint, .79f), 2, 8, binding);
 }
 
 void Scalp(Vec p, Vec n, int seed, bool hat) {
@@ -357,21 +380,31 @@ void Scalp(Vec p, Vec n, int seed, bool hat) {
     if (curls && !hat) h *= 1.23f;
     length *= .95f - .13f * fringe;
     if (hat && p.y + flow.y * length * size + n.y * h > 1.712f) return;
-    // One curved guide, a twisted primary card and a finer crossing
-    // layer. Keep the root fixed while the two tips separate in depth.
+    // Variant B macro-cards: three density layers over one root, carved
+    // from different atlas rows (detail.w selects the tile). Layer 0 is
+    // the dense base, layer 1 the sculpted mid bundles (curls smooth
+    // cards on Row 2), layer 2 the raised flyaway feathers (Row 3).
     float span = length * size;
     int steps = std::clamp(int(span * 274) + 3, 4, 14);
     float bow = ((r - .53f) * .41f + .092f * parting) * span;
     float breadth = width * (fine ? .13f : .48f) * (.75f + .48f * r);
-    Comb(p, n, flow, span, breadth, h, bow, w, tint, steps, 8, bindHead);
-    if (!scene && !hat && (!fine || border > .24f)) {
+    float r0 = Grain(seed + 41) * .24f;
+    float r1 = (curls ? .5f : .25f) + Grain(seed + 42) * .24f;
+    float r3 = .75f + Grain(seed + 43) * .24f;
+    Comb(p, n, flow, span, breadth, h, bow, r0, tint, steps, 8, bindHead);
+    if (!hat && Grain(seed + 50) < (scene ? .48f : .72f)) {
         auto across = Cross(n, flow);
-        auto tangent = (flow + across * (w - .5f) * .19f).unit();
-        float guard = Grain(seed + 35);
-        auto child = Shade(tint, .80f + .42f * guard);
-        Comb(p, n, tangent, span * (.82f + .29f * r), .00011f + .00017f * w,
-             h * (1.01f + .19f * guard) + .00043f, bow + (a - .5f) * span * .15f,
-             guard, child, steps, 8, bindHead);
+        auto dir2 = (flow + across * (.26f * (Grain(seed + 52) - .5f) + .10f * group)).unit();
+        Comb(p, n, dir2, span * (.88f + .10f * Grain(seed + 53)), breadth * .80f,
+             h * (1.12f + .18f * Grain(seed + 54)) + .0003f,
+             bow * (1.15f + .20f * Grain(seed + 55)), r1, Shade(tint, 1.06f), steps, 8, bindHead);
+    }
+    if (!hat && Grain(seed + 56) < .12f + .45f * Max(fringe, Max(crown, border))) {
+        auto across = Cross(n, flow);
+        auto dir3 = (flow + across * (.45f * (Grain(seed + 57) - .5f))).unit();
+        Comb(p, n, dir3, span * (.80f + .20f * Grain(seed + 58)), breadth * .55f,
+             h * (1.15f + .15f * Grain(seed + 59)), bow * 1.30f,
+             r3, Shade(tint, 1.10f), 3, 8, bindHead);
     }
 }
 
@@ -446,13 +479,29 @@ void Beard(Vec p, Vec n, int seed, float head) {
         float grey = Smooth(.38f, .86f, face.age) * (.14f + .21f * tufts) * (1 - .69f * lip);
         if (Grain(seed + 39) < grey) colour = Lerp(colour, Dye(0xb6a698, colour.a), .23f + .21f * r);
     }
-    Comb(p, n, dir, length, width, length * (stubble ? .11f : .106f + .217f * a), (w - .5f) * length * .54f, r,
-         colour, stubble ? 2 : 4, stubble ? 9.4f : 9, binding);
+    // Variant B beard: inner base cards (Row 0) carry the bulk, outer
+    // textured bundles (Row 2) carry the fibre texture, and feather
+    // edges (Row 3) break the lip/cheek outline. Widths widen in Comb.
+    float b0 = Grain(seed + 61) * .24f;
+    float b2 = .5f + Grain(seed + 62) * .24f;
+    float b3 = .75f + Grain(seed + 63) * .24f;
+    Comb(p, n, dir, length, width, length * (stubble ? .11f : .106f + .217f * a), (w - .5f) * length * .54f, b0,
+         colour, stubble ? 2 : 3, stubble ? 9.4f : 9, binding);
     if (dense && p.y < 1.584f && head > .52f && w > .52f) {
         // Split the outer tufts along the changing jaw tangent.
         auto guard = (dir + Cross(n, dir) * (.88f * r - .41f)).unit();
         Comb(p, n, guard, length * (1.13f + .24f * r), .00027f + .00019f * w, length * (.20f + .21f * a),
-             (.53f - r) * length * .31f, a, Shade(colour, 1.08f), 2, 9, binding);
+             (.53f - r) * length * .31f, b2, Shade(colour, 1.08f), 2, 9, binding);
+    } else if (!stubble && mask > .30f && Grain(seed + 64) < .55f) {
+        auto guard = (dir + Cross(n, dir) * (.50f * (Grain(seed + 65) - .5f))).unit();
+        Comb(p, n, guard, length * (1.02f + .20f * Grain(seed + 66)), width * .80f,
+             length * (.15f + .15f * a), (Grain(seed + 67) - .5f) * length * .30f,
+             b2, Shade(colour, 1.05f), 2, 9, binding);
+    }
+    if (!stubble && (lip > .05f || mask < .50f) && Grain(seed + 68) < .50f) {
+        auto feather = (dir + Cross(n, dir) * (.70f * (Grain(seed + 69) - .5f))).unit();
+        Comb(p, n, feather, length * .85f, width * .55f, length * (.12f + .12f * a),
+             (Grain(seed + 70) - .5f) * length * .30f, b3, Shade(colour, 1.10f), 2, 9, binding);
     }
     // A short, darker undercoat bridges the shafts to the
     // pigmented roots. Keep the fine edge and the lip clear.
@@ -460,7 +509,7 @@ void Beard(Vec p, Vec n, int seed, float head) {
         auto cross = Cross(n, dir);
         auto lay = (dir + (.53f - r) * cross * .78f).unit();
         Comb(p, n, lay, length * (.41f + .26f * a), width * 1.1f, length * .079f, (.45f - w) * length * .35f,
-             .31f * w, Shade(colour, .74f), 1, 9, binding);
+             b0, Shade(colour, .74f), 1, 9, binding);
     }
 }
 
@@ -513,6 +562,69 @@ struct RootPatch {
 };
 vector<RootPatch> roots;
 
+void ScalpShell() {
+    // Layer 0 undercoat: a thin hair-volume shell over the hair-bearing
+    // scalp. It only hides bald-skin gaps between the sparse macro-cards;
+    // at 1.0-2.4 mm it never forms the silhouette (no helmet on the quiff
+    // or curls). Alpha feathers inside the hairline, dark Shade(Fibre)
+    // pigment, flow-aligned tangents for the Kajiya-Kay response.
+    if (hat) return;
+    const auto &nodes = human.p;
+    vector<int> shellMap(nodes.size(), -1);
+    auto bindHead = Pair(J::Head, J::Head, 0);
+    bool curls = face.hair == HairStyle::Curls, shortCut = face.hair == HairStyle::Crop;
+    bool quiff = face.hair == HairStyle::Quiff, pony = face.hair == HairStyle::Ponytail;
+    auto EmitShellVert = [&](int nodeIdx) -> int {
+        if (shellMap[nodeIdx] >= 0) return shellMap[nodeIdx];
+        Vec p = nodes[nodeIdx];
+        Vec n = smooth[nodeIdx];
+        float line = Hairline(p);
+        float crown = Smooth(1.677f, 1.764f, p.y);
+        float fringe = Smooth(.013f, .083f, p.z) * Smooth(1.684f, 1.737f, p.y);
+        float wave = std::sin(115 * p.x + 68 * p.z);
+        float thick = .0012f + .0008f * crown;
+        if (quiff) thick = .0010f + .0008f * crown + .0006f * fringe * Smooth(.005f, .028f, line);
+        else if (pony) thick = .0010f + .0008f * crown;
+        else if (shortCut) thick = .0011f + .0008f * crown + .0005f * fringe;
+        else if (curls) thick = .0014f + .0010f * crown;
+        float offset = .00012f + thick * Smooth(.002f, .020f, line);
+        Vec flow = Vec(-.27f + .32f * wave, -1 + crown, -.69f);
+        if (shortCut) flow += Vec(-1.22f, 1.13f, -.45f) * fringe;
+        else if (quiff) {
+            float part = Smooth(-.047f, -.034f, p.x + .007f * wave);
+            flow += Vec(3.68f * part - 1.24f, .78f, -1.41f) * fringe;
+        } else if (pony) {
+            flow = Vec(-p.x, 1.683f - p.y, -.111f - p.z) + Vec(.013f * wave, .006f * wave, 0);
+            flow.y += .097f * Smooth(1.710f, 1.682f, p.y) * Smooth(-.006f, .019f, p.z);
+        }
+        flow = ProjectOnPlane(flow, n).unit();
+        if (flow == Vec{}) flow = Vec(0, 1, 0);
+        Vec q = p + n * offset;
+        auto tint = Shade(Fibre, curls ? .66f + .16f * crown : .58f + .14f * crown);
+        tint.a = Smooth(.005f, .024f, line);
+        float u = std::atan2(p.x, p.z) * (3.2f / Tau) + 0.5f;
+        float v = (p.y - 1.56f) * 4.5f;
+        int idx = vertices.size();
+        vertices.push_back(q);
+        weights.push_back(bindHead);
+        colors.push_back(Pixel(tint));
+        detail.push_back(Attr(u - std::floor(u), Clamp01(v - std::floor(v)), 8.35f, 0.f));
+        anatomy.push_back(Attr(n.x, n.y, n.z, 1.5f));
+        shellTangents.push_back({idx, flow});
+        shellMap[nodeIdx] = idx;
+        return idx;
+    };
+    for (auto [a, b, c] : panels) {
+        Vec mid = (nodes[a] + nodes[b] + nodes[c]) / 3.f;
+        if (Hairline(mid) < .003f) continue;
+        if (mid.y < 1.686f && std::abs(mid.x) > .067f && mid.z > -.022f) continue;
+        int ia = EmitShellVert(a), ib = EmitShellVert(b), ic = EmitShellVert(c);
+        triangles.push_back(ia);
+        triangles.push_back(ib);
+        triangles.push_back(ic);
+    }
+}
+
 void PlanRoots() {
     roots.reserve(2048);
     const auto &nodes = human.p;
@@ -532,12 +644,25 @@ void PlanRoots() {
         bool moustache = mid.z > .082f && mid.y > 1.595f && mid.y < 1.621f;
         float follicles = scalp ? density : moustache ? 1520000 : 669000;
         if (!scalp && face.beard == BeardStyle::Stubble) follicles *= 1.83f;
-        if (scalp && !hat && mid.z > -.028f && std::abs(line) < .008f) follicles *= 1.8f;
-        if (side && !hat && line < .002f) follicles = 520000;
-        if (!hat && scalp && mid.z < -.035f && std::abs(line) < .009f) follicles *= 1.55f;
-        if (!hat && scalp && mid.z > .036f && mid.y > 1.703f && face.hair == HairStyle::Quiff)
-            follicles *= 1.52f;
-        if (scene) follicles *= scalp ? .165f : .14f;
+        // Variant B cards root on a sparse lattice: overlapping macro-cards
+        // (widened inside Comb/Curl) replace the dense strand roots.
+        // Portrait roots are denser and thinner, Scene fewer and wider.
+        if (scalp) {
+            if (scene)
+                follicles *= face.hair == HairStyle::Crop ? .072f
+                    : face.hair == HairStyle::Curls ? .095f
+                    : face.hair == HairStyle::Ponytail ? .043f : .047f;
+            else
+                follicles *= face.hair == HairStyle::Curls ? .180f
+                    : face.hair == HairStyle::Ponytail ? .095f : .100f;
+        }
+        else if (face.beard == BeardStyle::Stubble) follicles *= scene ? .22f : .32f;
+        else follicles *= scene ? .044f : .095f;
+        // Extra roots along the hairline, the quiff crest and the clipped
+        // temple so the card silhouette stays broken, not a smooth cap.
+        if (!hat && scalp && (std::abs(line) < .012f ||
+                (mid.z > .028f && mid.y > 1.70f && face.hair == HairStyle::Quiff)))
+            follicles *= 1.80f;
         int count = (int)(area * follicles + Grain(f.a * 43 + f.b));
         if (count) roots.push_back({f, count, scalp});
     });
@@ -545,6 +670,8 @@ void PlanRoots() {
 
 void BuildLocks() {
     if (!groomed) return;
+    shellTangents.clear();
+    ScalpShell();
     LipColumns wall;
     const auto &nodes = human.p;
     int salt = face.hairRGB ^ (face.seed * 493);
@@ -626,7 +753,7 @@ void TailLock(int group, int count, Binding binding) {
     auto base = Shade(Fibre, .86f + .48f * phase);
     for (int i = 0; i < sides; i++) {
         float a = azimuth + i * Tau / sides;
-        float tile = Grain(seed + 2 + i);
+        float tile = Grain(seed + 2 + i) * .5f; // inner cores: Rows 0/1
         for (int j = 0; j <= steps; j++) {
             float t = float(j) / steps;
             auto &s = section[j];
@@ -643,6 +770,8 @@ void TailLock(int group, int count, Binding binding) {
         float a = i * Tau / 12 + azimuth;
         float extension = .003f + .029f * w;
         float breadth = .00032f + .00112f * r;
+        // Outer tail feathers sample Rows 1/3 (sculpted + flyaway).
+        float flySeed = (Grain(seed + 36 + i) < .5f ? .25f : .75f) + Grain(seed + 37 + i) * .24f;
         auto tint = Shade(base, .94f + .52f * w);
         for (int j = 0; j <= steps; j++) {
             float t = float(j) / steps;
@@ -652,7 +781,7 @@ void TailLock(int group, int count, Binding binding) {
             float fly = .001f + .008f * (1 - r) + .003f * std::sin(9 * t + a);
             auto q = s.centre + outward * (s.radius + free * fly) - up * (extension * t * free);
             auto width = s.Radial(a + 1.57f + r * 1.18f + .79f * t);
-            Ribbon(q, width * (breadth * (1 - .88f * t * t)), t, tint, 8, w, binding, outward, true);
+            Ribbon(q, width * (breadth * (1 - .88f * t * t)), t, tint, 8, flySeed, binding, outward, true);
         }
     }
 }
@@ -671,7 +800,7 @@ void Ponytail() {
             auto axis = right * std::cos(a) + cross * std::sin(a);
             auto edge = cross * std::cos(a) - right * std::sin(a);
             auto q = TailCentre(t, .166f, .5f, .54f);
-            Ribbon(q + axis * (radius * .957f), edge * (radius * .318f), j / 3.f, tint, 8.25f, Grain(41 + i),
+            Ribbon(q + axis * (radius * .957f), edge * (radius * .318f), j / 3.f, tint, 8.25f, Grain(41 + i) * .25f,
                    binding, axis, true);
         }
     }

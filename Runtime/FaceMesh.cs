@@ -2,8 +2,11 @@ using System.Collections.Generic;
 using System;
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.Rendering;
+
+[assembly: InternalsVisibleTo("PapaNov.Humagen.Tests")]
 
 namespace PapaNov.Humagen
 {
@@ -13,6 +16,7 @@ namespace PapaNov.Humagen
         {
             internal FaceSpec spec;
             internal Mesh mesh;
+            internal Mesh hairMesh;
             internal int skinCount,skinIndices;
 
             internal Vector3[] rest,centres;
@@ -90,6 +94,41 @@ namespace PapaNov.Humagen
             }
             static Staging staging;
 
+            // The rigid hair mesh rides the Head bone without skinning.
+            // 12+4+4+8+8+4 = 40 bytes per vertex, UInt16 indices.
+            internal static readonly VertexAttributeDescriptor[] CompactHairLayout={
+                new(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
+                new(VertexAttribute.Normal,VertexAttributeFormat.SNorm8,4),
+                new(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
+                new(VertexAttribute.TexCoord0,VertexAttributeFormat.Float16,4),
+                new(VertexAttribute.TexCoord1,VertexAttributeFormat.Float16,4),
+                new(VertexAttribute.TexCoord2,VertexAttributeFormat.SNorm8,4),
+            };
+
+            [StructLayout(LayoutKind.Sequential)]
+            internal struct CompactHairVertex
+            {
+                public Vector3 pos;
+                public sbyte nx,ny,nz,nw;
+                public Color32 color;
+                public ushort d0,d1,d2,d3;
+                public ushort a0,a1,a2,a3;
+                public sbyte t0,t1,t2,t3;
+            }
+
+            // Full 84-byte WLF_Copy stream, in head bind space.
+            [StructLayout(LayoutKind.Sequential)]
+            struct RawVertex
+            {
+                public Vector3 point,normal;
+                public Color32 color;
+                public Vector3 rest;
+                public Vector4 detail,anatomy;
+                public Vector3 coarse;
+            }
+
+            static sbyte ToSNorm8(float v)=> (sbyte)Mathf.Clamp(Mathf.RoundToInt(v*127f),-127,127);
+
             // Partial view of the WLF_Copy stream, in head bind space.
             [StructLayout(LayoutKind.Explicit, Size=Staging.Stride)]
             struct GroomVertex
@@ -122,9 +161,9 @@ namespace PapaNov.Humagen
                 }
             }
 
-            public const int ChartSize=512;
+            public const int ChartSize=256;
             public static HeadData BuildFace(FaceSpec spec,bool cap,DetailProfile detail,NeckJoin neck,
-                Action loadMaterials=null,float[] chart=null)
+                Matrix4x4 headBind,Action loadMaterials=null,float[] chart=null)
             {
                 spec.Validate();
                 var data=Human.Data;
@@ -165,17 +204,88 @@ namespace PapaNov.Humagen
                     WLF_Copy(build,buf.Pin(buf.vertex),buf.index,buf.Pin(bindingOut),buf.Pin(head.rest),
                         IntPtr.Zero,buf.source,null,buf.Pin(head.centres),head.depth);
                     if(spec.hair==HairStyle.Ponytail) FitPonytail(buf.vertex,s);
+                    // Blendshape deltas arrive in original vertex order.
+                    // Solve them before the split reindexes everything.
+                    var deltas=new Vector3[2*n];var deltasNormals=new Vector3[2*n];
+                    var dp0=buf.Pin(deltas);var dn0=buf.Pin(deltasNormals);
+                    for(int frame=0;frame<2;frame++)
+                        WLF_Pose(build,1-frame,dp0+frame*n*Marshal.SizeOf<Vector3>(),
+                            dn0+frame*n*Marshal.SizeOf<Vector3>());
+                    // Split into the skinned head (skin, eyes, lashes, brows,
+                    // bristle and the beard part on the neck) and the rigid
+                    // 40-byte hair mesh (kind >= 7.5, 100% bound to Head).
+                    var raw=new RawVertex[n];
+                    MemoryMarshal.Cast<byte,RawVertex>(buf.vertex.AsSpan(0,Staging.Stride*n)).CopyTo(raw);
+                    var hairTris=new List<int>(s.indices);
+                    var skinTris=new List<int>(s.indices/2);
+                    var skinMap=new int[n];var rigidMap=new int[n];
+                    Array.Fill(skinMap,-1);Array.Fill(rigidMap,-1);
+                    var skinVerts=new List<RawVertex>(16384);
+                    var skinWeights=new List<BoneWeight>(16384);
+                    var skinD0=new List<Vector3>(16384);var skinDN0=new List<Vector3>(16384);
+                    var skinD1=new List<Vector3>(16384);var skinDN1=new List<Vector3>(16384);
+                    var hairVerts=new List<CompactHairVertex>(n);
+                    int headBone=(int)J.Head;
+                    int GetSkin(int orig){
+                        int m=skinMap[orig];
+                        if(m>=0)return m;
+                        m=skinVerts.Count;skinMap[orig]=m;
+                        skinVerts.Add(raw[orig]);skinWeights.Add(bindingOut[orig]);
+                        skinD0.Add(deltas[orig]);skinDN0.Add(deltasNormals[orig]);
+                        skinD1.Add(deltas[n+orig]);skinDN1.Add(deltasNormals[n+orig]);
+                        return m;
+                    }
+                    int GetHair(int orig){
+                        int m=rigidMap[orig];
+                        if(m>=0)return m;
+                        m=hairVerts.Count;rigidMap[orig]=m;
+                        var rv=raw[orig];
+                        hairVerts.Add(new CompactHairVertex{
+                            pos=headBind.MultiplyPoint3x4(rv.point),
+                            nx=ToSNorm8(rv.normal.x),ny=ToSNorm8(rv.normal.y),
+                            nz=ToSNorm8(rv.normal.z),nw=0,color=rv.color,
+                            d0=Mathf.FloatToHalf(rv.detail.x),d1=Mathf.FloatToHalf(rv.detail.y),
+                            d2=Mathf.FloatToHalf(rv.detail.z),d3=Mathf.FloatToHalf(rv.detail.w),
+                            a0=Mathf.FloatToHalf(rv.anatomy.x),a1=Mathf.FloatToHalf(rv.anatomy.y),
+                            a2=Mathf.FloatToHalf(rv.anatomy.z),a3=Mathf.FloatToHalf(rv.anatomy.w),
+                            t0=ToSNorm8(rv.coarse.x),t1=ToSNorm8(rv.coarse.y),
+                            t2=ToSNorm8(rv.coarse.z),t3=0,
+                        });
+                        return m;
+                    }
+                    for(int k=0;k<s.indices;k+=3){
+                        int a=buf.index[k],b=buf.index[k+1],c=buf.index[k+2];
+                        bool Rigid(int i){
+                            var bw=bindingOut[i];
+                            return raw[i].detail.z>=7.5f &&
+                                ((bw.boneIndex0==headBone&&bw.weight0>=0.999f) ||
+                                 (bw.boneIndex1==headBone&&bw.weight1>=0.999f));
+                        }
+                        if(Rigid(a)&&Rigid(b)&&Rigid(c)){
+                            hairTris.Add(GetHair(a));hairTris.Add(GetHair(b));hairTris.Add(GetHair(c));
+                        }else{
+                            skinTris.Add(GetSkin(a));skinTris.Add(GetSkin(b));skinTris.Add(GetSkin(c));
+                        }
+                    }
                     var mesh=head.mesh=new Mesh{name="HM08 head"};
-                    if(n>65535)mesh.indexFormat=IndexFormat.UInt32;
-                    mesh.SetVertexBufferParams(n,buf.layout);
-                    mesh.SetVertexBufferData(buf.vertex,0,0,Staging.Stride*n);
-                    mesh.SetTriangles(buf.index,0,s.indices,0);
-                    mesh.bindposes=buf.inverse;mesh.boneWeights=bindingOut;
-                    var delta=new Vector3[n];var normals=new Vector3[n];
-                    var dp=buf.Pin(delta);var dn=buf.Pin(normals);
-                    for(int frame=0;frame<2;frame++){
-                        WLF_Pose(build,1-frame,dp,dn);
-                        mesh.AddBlendShapeFrame("Humagen.Blink",50*(frame+1),delta,normals,null);
+                    if(skinVerts.Count>65535)mesh.indexFormat=IndexFormat.UInt32;
+                    mesh.SetVertexBufferParams(skinVerts.Count,buf.layout);
+                    mesh.SetVertexBufferData(skinVerts,0,0,skinVerts.Count);
+                    mesh.SetTriangles(skinTris,0);
+                    mesh.bindposes=buf.inverse;mesh.boneWeights=skinWeights.ToArray();
+                    mesh.AddBlendShapeFrame("Humagen.Blink",50f,skinD0.ToArray(),skinDN0.ToArray(),null);
+                    mesh.AddBlendShapeFrame("Humagen.Blink",100f,skinD1.ToArray(),skinDN1.ToArray(),null);
+                    if(hairVerts.Count>0){
+                        var hair=head.hairMesh=new Mesh{name="HM08 hair"};
+                        if(hairVerts.Count>65535)hair.indexFormat=IndexFormat.UInt32;
+                        hair.SetVertexBufferParams(hairVerts.Count,CompactHairLayout);
+                        hair.SetVertexBufferData(hairVerts,0,0,hairVerts.Count);
+                        hair.SetTriangles(hairTris,0);
+                        hair.RecalculateBounds();
+#if !UNITY_EDITOR
+                        mesh.UploadMeshData(true);
+                        hair.UploadMeshData(true);
+#endif
                     }
                     return head;
                 }finally{buf.Release();WLF_Free(build);}

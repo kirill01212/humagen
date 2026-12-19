@@ -159,6 +159,8 @@ Samples~/Demo/Studio.unity	Project	Project
 Tests/Editor/BaseTests.cs	Project	Project
 Tests/Editor/FaceTests.cs	Project	Project
 Tests/Editor/FittingTests.cs	Project	Project
+Tests/Editor/HairCardsTests.cs	Project	Project
+Tests/Editor/LightenTests.cs	Project	Project
 Tests/Editor/PapaNov.Humagen.Tests.asmdef	Project	Project
 Tests/Editor/PresetTests.cs	Project	Project
 Tests/Editor/StudioPanelTests.cs	Project	Project

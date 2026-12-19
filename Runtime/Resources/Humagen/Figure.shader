@@ -13,6 +13,18 @@ Shader "Humagen/Figure"
         _Dermis0("Skin A",2D)="white"{}
         _Dermis1("Skin B",2D)="white"{}
         _DermalSurface("Skin surface",2D)="gray"{}
+        [HideInInspector] _Sex("Sex",Float)=0
+        [HideInInspector] _Age("Age",Float)=0
+        [HideInInspector] _Freckle("Freckle",Float)=0
+        [HideInInspector] _Tone("Tone",Float)=0
+        [HideInInspector] _Fold("Fold",Float)=0
+        [HideInInspector] _PalmFat("Palm fat",Float)=0
+        [HideInInspector] _Briefs("Briefs",Float)=0
+        [HideInInspector] _NeckSkin("Neck skin",Vector)=(0,0,0,1)
+        [HideInInspector] _NeckChart("Neck chart",Vector)=(0,0,0,0)
+        [HideInInspector] _NeckProfile("Neck profile",Vector)=(0,0,0,0)
+        [HideInInspector] _BriefsFrame("Briefs frame",Vector)=(0,0,0,0)
+        [HideInInspector] _LimbLift("Limb lift",Vector)=(0,0,0,0)
     }
     HLSLINCLUDE
         #include "UnityCG.cginc"
@@ -64,11 +76,11 @@ Shader "Humagen/Figure"
             o.normal=UnityObjectToWorldNormal(v.normal);
             // The permanent fabric uses opaque vertex alpha for export.
             // Decode its gloss only here, before classifying the triangle.
-            if(v.anatomy.w<=0 && v.detail.z==0 && v.color.a>.999)v.color.a=.10;
+            if(v.anatomy.w<=0 && abs(v.detail.z)<.05 && v.color.a>.999)v.color.a=.10;
             o.color=v.color;
             o.rest=v.rest;
             o.detail=v.detail;
-            if(v.anatomy.w<0 && v.detail.z==0){
+            if(v.anatomy.w<0 && abs(v.detail.z)<.05){
                 o.detail.w*=v.rest.x<0?_LimbLift.x:_LimbLift.y;
                 o.detail.y*=1-(v.rest.x<0?_LimbLift.z:_LimbLift.w);
             }

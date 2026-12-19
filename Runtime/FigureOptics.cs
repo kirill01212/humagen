@@ -14,6 +14,7 @@ namespace PapaNov.Humagen
             return Smooth(0,.079f,elapsed)*(1-Smooth(.128f,.265f,elapsed));
         }
         bool resetTail;
+        Vector3 headTailLag;
         void AdvanceFace(float dt)
         {
             faceClock+=dt;
@@ -34,8 +35,11 @@ namespace PapaNov.Humagen
                 var swing=tail-anchor;
                 var forward=HeadBone.forward;
                 swing-=forward*Mathf.Max(0,Vector3.Dot(swing,forward));
-                lag=root.InverseTransformDirection(Vector3.ClampMagnitude(swing,.035f));
-            }else lag=Vector3.zero;
+                var clampedSwing=Vector3.ClampMagnitude(swing,.035f);
+                // headSkin lives in root space, headHair in HeadBone space.
+                lag=root.InverseTransformDirection(clampedSwing);
+                headTailLag=HeadBone.InverseTransformDirection(clampedSwing);
+            }else{lag=Vector3.zero;headTailLag=Vector3.zero;}
             PoseEyes(faceClock,new Vector3(x,.022f*Mathf.Sin(faceClock*1.13f),2));
         }
         Vector3 EyeCentre(int i)=>headData.centres[i]-Bind[(int)J.Head]-Vector3.forward*.0136f;
@@ -60,6 +64,16 @@ namespace PapaNov.Humagen
                 m.SetVector(EyeMotion,new Vector4((gaze.x+gaze.z)*.5f,(gaze.y+gaze.w)*.5f,blink,0));
             }
             Send(faceMaterial);
+            // The rigid hair mesh lives in HeadBone space: no root-space
+            // rotation, no second turn of the normals and tangents.
+            if(hairMaterial){
+                hairMaterial.SetVector(HeadCentre,Vector3.zero);
+                hairMaterial.SetVector(TailOffset,headTailLag);
+                hairMaterial.SetVector(EyeRight,Vector3.right);
+                hairMaterial.SetVector(EyeUp,Vector3.up);
+                hairMaterial.SetVector(Gaze,gaze);
+                hairMaterial.SetVector(EyeMotion,new Vector4((gaze.x+gaze.z)*.5f,(gaze.y+gaze.w)*.5f,blink,0));
+            }
         }
     }
 }

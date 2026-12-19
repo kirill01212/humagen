@@ -9,7 +9,8 @@ namespace PapaNov.Humagen.Editor
     {
         static CharacterFbx()
         {
-            CharacterExport.FbxWriter = (root, path) => ModelExporter.ExportObject(path, root);
+            var options = new ExportModelOptions { ExportFormat = ExportFormat.Binary };
+            CharacterExport.FbxWriter = (root, path) => ModelExporter.ExportObject(path, root, options);
         }
     }
 }

@@ -32,6 +32,10 @@ struct Tailor {
     // at one pixel, trading the lost width for coverage.
     static constexpr float Lash = 7, Brow = 7.2f, Bristle = 7.4f;
     vector<std::pair<int, Vec>> strands;
+    // UV3 (centreline tangent) for the scalp undercoat shell (kind
+    // 8.35): the shell is a single triangle soup, so its flow tangent
+    // cannot be recovered from vertex pairs and is stored directly.
+    vector<std::pair<int, Vec>> shellTangents;
     Tailor(const Source &data, const Throat &neck, const FaceSpec &spec, int hair, bool cap)
         : Data(data), throat(neck), face(spec), human(data, spec), groomed(hair != 0), hat(cap), scene(hair == 2),
           SkinTint(Dye(spec.skinRGB, .24f)), Fibre(Dye(spec.hairRGB, .195f)), smooth(data.male.size()),

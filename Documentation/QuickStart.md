@@ -17,7 +17,7 @@ Install the kit into Unity **6000.3.29f1** or a later 6000.x release in one of t
 3. Drag the preview to rotate, raise the arms and switch between **Full body** and **Close-up** to inspect the fit. Framing, rotation and pose only affect the preview.
 4. Choose **Save JSON**. **Load JSON** reopens a saved preset without entering Play mode. Use the same JSON with the studio or the runtime API below.
 
-**Detail** controls the generated mesh independently of camera framing. **Scene** is the default for new characters and presets without a detail field. It reduces hair geometry and fitting iterations for groups of characters. **Portrait** uses the full strand density and a longer fit for close work. Both keep the same facial controls, neck join and permanent opaque garments. The choice travels with the preset. Changing detail triggers a rebuild. There is no automatic distance switch.
+**Detail** controls the generated mesh independently of camera framing. **Scene** is the default for new characters and presets without a detail field. It reduces hair geometry and fitting iterations for groups of characters. **Portrait** uses denser hair cards and a longer fit for close work. Both keep the same facial controls, neck join and permanent opaque garments. The choice travels with the preset. Changing detail triggers a rebuild. There is no automatic distance switch.
 
 ## Animate with Mecanim
 
@@ -34,9 +34,11 @@ Garment fitting runs in `figure.Pose(armLift)`. During animation, clothing and h
 
 ## Export a prefab or FBX
 
-In the window choose **Export > Prefab…**. The prefab has an Animator with the Humanoid Avatar. Meshes, materials, generated textures and the Avatar are stored in `<name> Data.asset` next to it. The prefab keeps the full Humagen shading and needs no runtime fitting. A Scene detail character takes about 28–45 MB.
+In the window choose **Export > Prefab…**. The prefab has an Animator with the Humanoid Avatar. Meshes, materials, generated textures and the Avatar are stored in `<name> Data.asset` next to it. The prefab keeps the full Humagen shading and needs no runtime fitting. A Scene detail character takes about 10–21 MB, Portrait about 12–26 MB.
 
-**Export > FBX…** needs the Unity FBX Exporter, `com.unity.formats.fbx` 5.0 or later (tested with 5.1.7). Install it from the Unity Registry. Until then the menu item is disabled. The file stores skinned meshes, the skeleton, vertex colours and material slots in the bind T-pose. The kit then imports it as a Humanoid model with the same bone mapping. FBX keeps two UV components per channel, while the kit's shading data uses more. The imported FBX therefore uses default materials. Use the prefab for Humagen shading in Unity and the FBX for other tools. On Linux, the Autodesk FBX SDK needs `libxml2.so.2`. Distributions with only `libxml2.so.16` need a compatible build on the library path.
+By default `ExportPrefab` compresses meshes and makes them non-readable (`isReadable = false`) to save memory. To keep meshes readable, choose **Export > Prefab (readable meshes)…** instead, or call `CharacterExport.ExportPrefab(preset, path, keepMeshesReadable: true)` in editor scripts.
+
+**Export > FBX…** needs the Unity FBX Exporter, `com.unity.formats.fbx` 5.0 or later (tested with 5.1.7). Install it from the Unity Registry. Until then the menu item is disabled. The file stores skinned meshes, the skeleton, vertex colours and material slots in the bind T-pose. The kit then imports it as a Humanoid model with the same bone mapping. FBX keeps two UV components per channel, while the kit's shading data uses more. The imported FBX therefore uses default materials. Use the prefab for Humagen shading in Unity and the FBX for other tools. On Linux, the Autodesk FBX SDK needs `libxml2.so.2`. Distributions with only `libxml2.so.16` need a compatible build on the library path. `ExportFbx` writes a binary FBX file.
 
 In editor scripts, call `CharacterExport.ExportPrefab(preset, "Assets/Characters/Hero.prefab")` or `CharacterExport.ExportFbx(preset, "Assets/Characters/Hero.fbx")`.
 

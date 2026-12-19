@@ -6,7 +6,7 @@ Humagen is a free, open-source procedural character generator for Unity 6. It cr
 
 Describe a person with physical measurements, shape the face, pick a hairstyle and an outfit, and the kit builds skinned, rigged meshes with clothing fitted to that exact body. It works in Play mode, in an Edit Mode window and in player builds.
 
-**[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (WebGL, about 170 MB download, desktop browser with WebGL 2 recommended).
+**[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (WebGL, about 52 MB download, desktop browser with WebGL 2 recommended).
 
 **[See examples on the Humagen page](https://papanov.dev/humagen/)**: characters built from JSON presets that an AI assistant wrote from one-sentence requests, with the presets shown next to the renders.
 
@@ -20,11 +20,11 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 ## Features
 
 - **Measured bodies.** Height, body mass index, muscle, frame, shoulder width and a blend between the female and male bases. Mass is derived from height and BMI.
-- **Faces.** A face model with 60 morph fields behind controls for age, jaw, cheekbones, nose, eyes, lips and more; skin detail, eyes and eyebrows, four hairstyles. A native solver builds the head and joins it to the neck.
+- **Faces.** A face model with 60 morph fields behind controls for age, jaw, cheekbones, nose, eyes, lips and more; skin detail, eyes and eyebrows, four hairstyles and beard styles on baked multi-layer hair cards. A native solver builds the head and joins it to the neck.
 - **Clothing that fits.** Procedural garment patterns are cut and relaxed on each body: everyday wear, field uniform with plate carrier, thermal base layer, wetsuit, life vest and more. Layers are fitted against the body and each other to avoid clipping; the fit follows the arm pose.
 - **Edit Mode window.** *Window > Humagen*: edit body, face and outfit, undo/redo, random characters, save and load JSON presets.
 - **Unity Humanoid.** Every character gets a Humanoid Avatar, so standard Mecanim clips play on it.
-- **Export.** Prefab with all generated meshes and materials, or FBX through Unity's FBX Exporter.
+- **Export.** Prefab with all generated meshes and materials, or FBX through Unity's FBX Exporter. Prefabs compress meshes and make them non-readable by default to save memory; `CharacterExport.ExportPrefab(preset, path, keepMeshesReadable: true)` or **Export > Prefab (readable meshes)…** keeps them readable. `ExportFbx` writes a binary FBX file.
 - **Demo studio.** A Play mode scene with four editable characters, camera framings and drag-to-rotate. The same scene is the browser demo.
 - **Render pipelines.** Built-in and Universal (URP 17.3). Characters follow scene lights, shadows, light probes and reflection probes.
 - **Background fitting.** Refits run in stages off the main thread on desktop. The previous character stays visible until the replacement is ready.
@@ -55,13 +55,13 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 2. Click **+ > Install package from git URL...**
 3. Enter `https://github.com/kirill01212/humagen.git` and click **Install**.
 
-To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.1.0`. Or add the line to `Packages/manifest.json`:
+To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.2.0`. Or add the line to `Packages/manifest.json`:
 
 ```json
-"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.1.0"
+"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.2.0"
 ```
 
-The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.1.0/Demo Studio/Studio.unity`.
+The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.2.0/Demo Studio/Studio.unity`.
 
 ### Option B: .unitypackage
 
@@ -118,7 +118,7 @@ Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `Papa
 | `FaceSpec` | Face controls, `hair` (`HairStyle`), `beard` (`BeardStyle`), skin, hair and iris colours; `FaceSpec.Generate(FaceSpec.Version, seed)`. |
 | `Wardrobe` | `Items` (every garment with slot and layer), `Dress(figure, ids)`, `DressExact(figure, ids)`. |
 | `CharacterLighting` | `CharacterLighting.Mode = CharacterLightingMode.Scene` or `Studio`; also a component (*Humagen > Character Lighting*). |
-| `CharacterExport` (editor only) | `ExportPrefab(preset, path)`, `ExportFbx(preset, path)`. |
+| `CharacterExport` (editor only) | `ExportPrefab(preset, path, armLift, keepMeshesReadable)`, `ExportFbx(preset, path)` (binary FBX). `ExportPrefab` compresses meshes and makes them non-readable by default; pass `keepMeshesReadable: true` to keep them readable. |
 
 ## AI-friendly: ready characters without learning character generation
 
@@ -162,7 +162,7 @@ A complete preset, from the examples on the [Humagen page](https://papanov.dev/h
 
 Field names must match exactly: an unknown key is ignored and a missing one becomes 0, so start from a saved preset.
 
-- **Straight into the game.** In the editor, **Export > Prefab…** or `CharacterExport.ExportPrefab(preset, "Assets/Characters/Hero.prefab")` saves a prefab with the meshes, materials and Humanoid Avatar. It needs no runtime fitting. **Export > FBX…** (`CharacterExport.ExportFbx`) writes a model for other tools.
+- **Straight into the game.** In the editor, **Export > Prefab…** or `CharacterExport.ExportPrefab(preset, "Assets/Characters/Hero.prefab")` saves a prefab with the meshes, materials and Humanoid Avatar. It needs no runtime fitting. Meshes are compressed and non-readable by default; use **Export > Prefab (readable meshes)…** or `CharacterExport.ExportPrefab(preset, path, keepMeshesReadable: true)` to keep them readable. **Export > FBX…** (`CharacterExport.ExportFbx`) writes a binary FBX model for other tools.
 
 ### Use Humagen as the base of your own generation
 
@@ -179,7 +179,7 @@ Exported characters are covered by the same license as the kit. They are free in
 
 ## Running the tests
 
-The package ships 144 EditMode test cases (presets, fitting of every garment, faces, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
+The package ships 150 EditMode test cases (presets, fitting of every garment, faces, hair cards, compressed textures, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
 
 ```json
 {
@@ -200,7 +200,7 @@ Then open **Window > General > Test Runner** and run **EditMode**.
 - URP: no additional-light shadows, light cookies, light layers, probe blending or box projection on characters. Deferred rendering was not tested.
 - Clothing follows the skeleton through linear skinning during animation; deep knee bends and large neck turns show the usual skinning creases. Clavicles, fingers, toes, eyes and jaw are not part of the Humanoid mapping.
 - FBX export stores geometry, skeleton, vertex colours and material slots; the kit's own shading needs the prefab export.
-- Exported prefabs are large (a Scene detail character is about 28–45 MB).
+- Exported prefabs are about 10–21 MB (Scene detail) or 12–26 MB (Portrait).
 
 ## FAQ
 

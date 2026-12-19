@@ -10,11 +10,26 @@ Shader "Humagen/Face"
         _Dermis1("Skin B",2D)="white"{}
         _DermalSurface("Skin surface",2D)="gray"{}
         [HideInInspector] _DermisChart("Skin normal and depth",2D)="black"{}
+        _HashedAlpha("Hashed Alpha Fallback",Float)=0
+        [HideInInspector] _Sex("Sex",Float)=0
+        [HideInInspector] _Age("Age",Float)=0
+        [HideInInspector] _Freckle("Freckle",Float)=0
+        [HideInInspector] _LipAxis("Lip axis",Float)=1.6
+        [HideInInspector] _Curl("Curl",Float)=0
+        [HideInInspector] _EyeMotion("Eye motion",Vector)=(0,0,0,0)
+        [HideInInspector] _Gaze("Gaze",Vector)=(0,0,0,0)
+        [HideInInspector] _Sockets("Sockets",Vector)=(0,0,0,0)
+        [HideInInspector] _Wings("Wings",Vector)=(0,0,0,0)
+        [HideInInspector] _Corners("Corners",Vector)=(0,0,0,0)
+        [HideInInspector] _EyeRight("Eye right",Vector)=(1,0,0,0)
+        [HideInInspector] _EyeUp("Eye up",Vector)=(0,1,0,0)
+        [HideInInspector] _HeadCentre("Head centre",Vector)=(0,0,0,0)
+        [HideInInspector] _TailOffset("Tail offset",Vector)=(0,0,0,0)
     }
     HLSLINCLUDE
         #include "UnityCG.cginc"
         #include "StudioLighting.cginc"
-        float _Sex, _Age, _LipAxis, _Curl;
+        float _Sex, _Age, _LipAxis, _Curl, _HashedAlpha;
         #include "FigureNeck.cginc"
         float4 _EyeMotion, _Gaze, _Sockets, _Wings, _Corners;
         sampler2D _DermisChart;
@@ -25,10 +40,16 @@ Shader "Humagen/Face"
             float4 vertex:POSITION;
             float3 normal:NORMAL;
             fixed4 color:COLOR;
+#if defined(HUMAGEN_COMPACT_HAIR)
+            float4 detail:TEXCOORD0;
+            float4 anatomy:TEXCOORD1;
+            float3 surfaceData:TEXCOORD2;
+#else
             float3 rest:TEXCOORD0;
             float4 detail:TEXCOORD1;
             float4 anatomy:TEXCOORD2;
             float3 surfaceData:TEXCOORD3;
+#endif
         };
         struct Varying
         {
@@ -59,9 +80,14 @@ Shader "Humagen/Face"
             StudioVertex(o.world);
             o.normal=UnityObjectToWorldNormal(v.normal);
             o.jointNormal=half4(o.normal,0);
-            o.jointRest=v.rest;
+#if defined(HUMAGEN_COMPACT_HAIR)
+            float3 vRest=v.vertex.xyz;
+#else
+            float3 vRest=v.rest;
+#endif
+            o.jointRest=vRest;
             o.color=v.color;
-            o.rest=v.rest;
+            o.rest=vRest;
             o.detail=v.detail;
             o.anatomy=v.anatomy;
             // Gloss ranges are set by Tailor.Dye. Classify before interpolation.
@@ -70,7 +96,7 @@ Shader "Humagen/Face"
             o.brow=0;
             o.diffusion=0;
             // Evaluate ambient light here and local diffusion per fragment.
-            UNITY_BRANCH if(v.detail.z==5 && v.anatomy.y>1.49){
+            UNITY_BRANCH if(abs(v.detail.z-5)<.05 && v.anatomy.y>1.49){
                 float3 n=o.normal,sun=KeyDirection();
                 float3 eye=normalize(_WorldSpaceCameraPos-o.world);
                 float facing=dot(n,sun),direct=saturate(facing);
@@ -130,7 +156,7 @@ Shader "Humagen/Face"
                 o.anatomy.xy=(v.anatomy.xy+shift+float2(.090,-1.549))/float2(.18,.20);
                 float crease=.33+.71*_Age-.27*high+.36*orbit*_EyeMotion.w;
                 o.anatomy.zw=float2(frontal*(1-neck)+lip,lerp(crease,-1,saturate(v.surfaceData.z)));
-                o.rest=PoreSpace(v.rest);
+                o.rest=PoreSpace(vRest);
                 float3 localRight=UnityObjectToWorldDir(_EyeRight);
                 float3 localUp=UnityObjectToWorldDir(_EyeUp);
                 float3 incoming=float3(dot(localRight,sun),dot(localUp,sun),dot(cross(localRight,localUp),sun));
@@ -153,19 +179,21 @@ Shader "Humagen/Face"
                 float3 front=cross(right,up);
                 float3 axis=front;
                 float visible=1;
+                bool isShell=(v.detail.z>8.30 && v.detail.z<8.40);
                 if(v.detail.z>7.1)axis=v.anatomy.x*right+v.anatomy.y*up+v.anatomy.z*front;
-                if(v.detail.z>7.5){
+                if(isShell)visible=1;
+                else if(v.detail.z>7.5){
                     float facing=dot(axis,toEye)*invDist;
                     float threshold=v.detail.z>8.5?-.33:-.50;
                     visible=v.anatomy.w<0?1:smoothstep(threshold,threshold+.17,facing);
-                    float limit=v.detail.z>9.2?1:v.detail.z>8.5?.54:.39;
-                    if(v.detail.w<limit && (v.detail.z<8.06 || v.detail.z>8.5)){
-                        float guard=step(v.detail.w,.21)*step(0,v.anatomy.w);
-                        visible*=smoothstep(.52+1.18*guard,1.19+1.56*guard,ppm);
-                    }
+                    // The new four-row atlas keeps rows 0-2 at every distance.
+                    // Only the temple fade and the thinnest flyaways fall off.
+                    if(v.detail.z>9.2)visible*=smoothstep(.15,.40,ppm);
+                    if(abs(v.detail.z-8)<.05 && v.detail.w>=0.75 && v.anatomy.w>=0)
+                        visible*=smoothstep(.25,.45,ppm);
                     if(v.anatomy.w<0){
                         // The tie spans only the first few millimetres of the tail.
-                        float along=v.detail.z==8.25?.092+.063*o.detail.y:o.detail.y;
+                        float along=abs(v.detail.z-8.25)<.05?.092+.063*o.detail.y:o.detail.y;
                         o.world+=mul((float3x3)unity_ObjectToWorld,_TailOffset)*(along*along);
                     }
                     if(v.detail.z<8.5)o.clip=UnityWorldToClipPos(o.world);
@@ -176,7 +204,7 @@ Shader "Humagen/Face"
                     // its pair of vertices in the rest channel. Turn the strip
                     // to the eye and keep it two thirds of a pixel wide; the
                     // fragment stage then draws that fraction of the hairs.
-                    float3 halfWidth=v.rest.x*right+v.rest.y*up+v.rest.z*front;
+                    float3 halfWidth=vRest.x*right+vRest.y*up+vRest.z*front;
                     float3 centre=o.world-halfWidth;
                     float3 look=normalize(_WorldSpaceCameraPos-centre);
                     float3 along=v.surfaceData.x*right+v.surfaceData.y*up+v.surfaceData.z*front;
@@ -190,10 +218,14 @@ Shader "Humagen/Face"
                 }
                 // The selected lock and root colour do not change
                 // inside a strip. Build atlas coordinates once here.
-                float tile=floor(min(v.detail.w*16,15));
-                o.irradiance.xy=(float2(fmod(tile,4),floor(tile*.25))+.026+.948*o.detail.xy)*.25;
+                if(isShell)o.irradiance.xy=(float2(0,0)+.026+.948*o.detail.xy)*.25;
+                else{
+                    float tile=floor(min(v.detail.w*16,15));
+                    o.irradiance.xy=(float2(fmod(tile,4),floor(tile*.25))+.026+.948*o.detail.xy)*.25;
+                }
                 o.color.a=visible*thin;
-                if(v.detail.z==8 && v.anatomy.w>=0)o.color.a*=v.color.a;
+                if(abs(v.detail.z-8)<.05 && v.anatomy.w>=0)o.color.a*=v.color.a;
+                if(isShell)o.color.a=v.color.a;
                 if(visible<=0){o.clip=float4(0,0,0,1);return SceneVertex(o,v);}
                 // Evaluate indirect light once per strip vertex.
                 float diffuse=saturate(dot(axis,KeyDirection()));
@@ -265,7 +297,18 @@ Shader "Humagen/Face"
                 float tilt=(seed-.5)*.12;
                 float glint=kind>7.1?.21:.09;
                 float density=1;
-                UNITY_BRANCH if(kind>7.5 && detail>0){
+                bool isShell=(kind>8.30 && kind<8.40);
+                UNITY_BRANCH if(isShell){
+                    // Scalp undercoat: fine grain from tile 0, dark pigment,
+                    // moderate Kajiya-Kay glint. Alpha is the hairline fade.
+                    float4 lock=tex2D(_HairLocks,i.irradiance.xy);
+                    float streak=.5+.5*sin(i.irradiance.x*160.+sin(i.irradiance.y*30.)*2.5);
+                    alpha=i.color.a*lerp(.84,1,.5*lock.a+.5*streak);
+                    float relief=(lock.r-.5)*.8+(streak-.5)*.35;
+                    tilt+=.09*relief;
+                    pigment*=.82+.24*lock.g+.08*streak;
+                    glint=.22+.45*lock.b;
+                } else UNITY_BRANCH if(kind>7.5 && detail>0){
                     float4 lock=tex2Dgrad(_HairLocks,i.irradiance.xy,.146*ddx(chart),.146*ddy(chart));
                     density=lerp(1,lock.a,detail);
                     float guard=kind>8.5?.43+.57*t:.47+.30*t;
@@ -275,15 +318,20 @@ Shader "Humagen/Face"
                     float resolved=1-smoothstep(.35,.95,fwidth(strand));
                     float vein=.5+.5*cos(6.283185*strand);
                     float split=lerp(.93,.67+.33*vein,resolved);
-                    float taper=smoothstep(.5,.23,abs(u)+.065*t);
-                    alpha=lerp(alpha,lock.a*split*taper*1.16,detail);
+                    // The atlas already holds a clean multi-fibre alpha
+                    // with zero at the borders: keep the edges wide.
+                    float taper=smoothstep(.55,.32,abs(u)+.05*t);
+                    alpha=lerp(alpha,lock.a*split*taper*1.22,detail);
                     float relief=(lock.r-.5)*1.03+u*.86;
                     tilt+=.112*relief;
-                    pigment*=1+detail*((lock.g-.51)*(1.11*guard)-.17*abs(u)+.16*relief*i.fabricSkin.x);
+                    pigment*=1+detail*((lock.g-.51)*(1.28*guard)-.17*abs(u)+.16*relief*i.fabricSkin.x);
                     pigment=lerp(pigment,.97+.11*t,.33*detail);
                     glint=lerp(.35,(.33+1.24*lock.b)*guard*split,detail);
                 }
-                if(kind>7.5){
+                if(isShell){
+                    // The shell keeps the hairline alpha from the branch
+                    // above; no card tip fades and no second tint.
+                }else if(kind>7.5){
                     // Preserve the dense middle of a lock once individual
                     // filaments become smaller than one coverage sample.
                     alpha*=i.color.a*lerp(1.46,1,detail);
@@ -313,15 +361,25 @@ Shader "Humagen/Face"
                         glint=.16;
                     }else pigment*=.77;
                 }
-                coverage=saturate((alpha-.032)*1.1);
-                if(kind>8.06 && kind<8.4){
-                    // 8.125 is the interior of an individual lock. Let its
-                    // ends resolve into the same fibres as the outer layers.
-                    // Only the short 8.25 tie has fully opaque edges.
-                    float open=smoothstep(.40+.15*seed,.94,t);
-                    coverage=kind>8.19?1:lerp(.88+.12*density,coverage,open);
+                if(isShell)coverage=saturate(alpha);
+                if(!isShell){
+                    coverage=saturate((alpha-.032)*1.1);
+                    if(kind>8.06 && kind<8.30){
+                        // 8.125 is the interior of an individual lock. Let its
+                        // ends resolve into the same fibres as the outer layers.
+                        // Only the short 8.25 tie has fully opaque edges.
+                        float open=smoothstep(.40+.15*seed,.94,t);
+                        coverage=kind>8.19?1:lerp(.88+.12*density,coverage,open);
+                    }
                 }
-                clip(coverage-.08);
+                if(_HashedAlpha>0.5){
+                    // Wyman & McGuire (2017) screen-space hash, for the
+                    // no-MSAA and WebGL fallback under AlphaToMask.
+                    float2 clipPos=floor(i.clip.xy);
+                    float hash=frac(sin(dot(clipPos,float2(12.9898,78.233))+seed*37.1)*43758.5453);
+                    clip(coverage-lerp(0.08,0.92,hash));
+                    coverage=1.0;
+                }else clip(coverage-.08);
                 float3 lit=i.rest*(pigment*pigment*(.69+.32*t));
                 // Melanin is denser at the root. Bleaching mostly
                 // raises the warm channels at the exposed tips.
@@ -566,6 +624,7 @@ Shader "Humagen/Face"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ HUMAGEN_COMPACT_HAIR
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP
             #define CHARACTER_UNIVERSAL
@@ -583,6 +642,7 @@ Shader "Humagen/Face"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment shadowFrag
+            #pragma multi_compile _ HUMAGEN_COMPACT_HAIR
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #define CHARACTER_UNIVERSAL_SHADOW
             #include "SceneLighting.cginc"
@@ -600,6 +660,7 @@ Shader "Humagen/Face"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment shadowFrag
+            #pragma multi_compile _ HUMAGEN_COMPACT_HAIR
             #define CHARACTER_DEPTH
             #include "SceneLighting.cginc"
             ENDHLSL
@@ -620,6 +681,7 @@ Shader "Humagen/Face"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ HUMAGEN_COMPACT_HAIR
             #pragma multi_compile_fragment _ SHADOWS_SCREEN
             #define CHARACTER_FORWARD_BASE
             #include "SceneLighting.cginc"
@@ -637,6 +699,7 @@ Shader "Humagen/Face"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ HUMAGEN_COMPACT_HAIR
             #pragma multi_compile_fwdadd_fullshadows
             #pragma skip_variants SHADOWS_SHADOWMASK LIGHTMAP_SHADOW_MIXING
             #define CHARACTER_FORWARD_ADD
@@ -654,6 +717,7 @@ Shader "Humagen/Face"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment shadowFrag
+            #pragma multi_compile _ HUMAGEN_COMPACT_HAIR
             #pragma multi_compile_shadowcaster
             #define CHARACTER_BUILTIN_SHADOW
             #include "SceneLighting.cginc"

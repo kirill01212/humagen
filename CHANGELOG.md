@@ -4,6 +4,20 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-19
+
+### Changed
+- **Hair and beard on baked multi-layer hair cards.** Replaced the dense per-strand hair geometry with multi-layer hair cards baked from Humagen's procedural strands into a 4×4 `1024×1024` atlas (`HairLocks.png`, 4 specialized rows for base, sculpted clumps, curls/beard and flyaways) plus a subtle under-scalp shell, in both `Scene` and `Portrait` detail profiles. Head and beard hair (where fully weighted to the `Head` bone) is stored in a separate compact rigid mesh (`40 B/vertex`, `UInt16` indices, attached directly under the `Head` bone), reducing head mesh memory by 10–40× and head build time by 3–10× while preserving close-up appearance; beard vertices on the neck stay in the skinned head mesh. Added Hashed Alpha fallback (`_HashedAlpha`) automatically enabled when MSAA is off.
+- **Compressed 2048×4096 clothing textures.** Enabled `BC7` (Standalone) and `DXT5` (WebGL) compression on the four 2048×4096 field uniform and plate carrier maps (`UniformNormal`, `UniformDye`, `FieldNormal`, `FieldDye`), reducing clothing texture VRAM by 4× (170.7 → 42.7 MiB) with lossless PNG recompression across the kit.
+- **Smaller skin diffusion map (`DermisChart`).** Switched the runtime per-character skin chart from `512×512 RGBAFloat` to `256×256 RGBAHalf` (8× smaller: 4.0 → 0.5 MiB RAM, 8.0 → 1.0 MiB in `Data.asset`).
+- **Compressed, non-readable prefab exports by default.** `CharacterExport.ExportPrefab` compresses skinned meshes (`Low`; the rigid hair mesh is already packed at 40 B/vertex and stays without extra compression) and marks all meshes non-readable (`isReadable = false`) by default to cut disk and runtime memory; saved prefab materials serialize all face, hair and body parameters (`[HideInInspector]` shader properties); shader UV flag checks use tolerant thresholds (`abs(...) < 0.05`) for quantized UVs.
+- **Binary FBX export.** `CharacterExport.ExportFbx` now writes binary FBX files instead of ASCII (~7× smaller).
+- **Compressed WebGL demo.** `WebStudioBuild` uses Brotli compression with decompression fallback by default (~3× smaller download).
+
+### Added
+- `keepMeshesReadable` parameter on `CharacterExport.ExportPrefab` and **Export > Prefab (readable meshes)…** in the Edit Mode window.
+- EditMode and Authoring tests for hair cards (`HairCardsTests`), compressed textures and `DermisChart` (`LightenTests`), prefab mesh compression/readability and binary FBX export (150 EditMode tests in the UPM package; 160 EditMode and 9 Authoring tests in the integration project).
+
 ## [1.1.0] - 2026-12-19
 
 ### Changed

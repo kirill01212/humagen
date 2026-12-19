@@ -66,7 +66,10 @@ namespace PapaNov.Humagen
         {
 
             if(headSkin)Free(headSkin.sharedMesh);
+            if(headHairFilter)Free(headHairFilter.sharedMesh);
+            if(headHair)Free(headHair.gameObject);
             if(faceMaterial)Free(faceMaterial);
+            if(hairMaterial)Free(hairMaterial);
 
         }
     }

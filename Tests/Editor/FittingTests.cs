@@ -104,6 +104,18 @@ namespace PapaNov.Humagen.Tests
                 int total = 0;
                 foreach (var layer in actor.Root.GetComponentsInChildren<SkinnedMeshRenderer>())
                     if (layer.enabled) total += layer.sharedMesh.vertexCount;
+                foreach (var layer in actor.Root.GetComponentsInChildren<MeshRenderer>())
+                    if (layer.enabled && layer.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh)
+                        total += filter.sharedMesh.vertexCount;
+                return total;
+            }
+            static int HairVerts(Figure actor)
+            {
+                int total = 0;
+                foreach (var layer in actor.Root.GetComponentsInChildren<MeshRenderer>())
+                    if (layer.enabled && layer.TryGetComponent<MeshFilter>(out var filter) &&
+                        filter.sharedMesh && filter.sharedMesh.name == "HM08 hair")
+                        total += filter.sharedMesh.vertexCount;
                 return total;
             }
             var model=CharacterPreset.Example(index);
@@ -117,7 +129,9 @@ namespace PapaNov.Humagen.Tests
             var loaded=CharacterPreset.FromJson(full.ToJson());
             using var portrait=loaded.Create();
             Assert.AreEqual(DetailProfile.Portrait,portrait.Detail);
-            Assert.Greater(Count(portrait),lightweight*4);
+            Assert.Greater(Count(portrait),lightweight);
+            Assert.Less(HairVerts(scene),65000);
+            Assert.Less(HairVerts(portrait),65000);
             Assert.AreEqual(scene.CurrentFace.Serialize(),portrait.CurrentFace.Serialize());
             Inspect(portrait);
             portrait.Pose(1);
