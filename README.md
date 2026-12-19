@@ -1,6 +1,8 @@
 # Humagen — Procedural Characters for Unity
 
-Free, open-source (GPL-3.0) runtime character generator for Unity 6. Describe a person with physical measurements, shape the face, pick a hairstyle and an outfit, and the kit builds skinned, rigged meshes with clothing fitted to that exact body. It works in Play mode, in an Edit Mode window and in player builds.
+Humagen is a free, open-source procedural character generator for Unity 6. It creates clothed, rigged humanoid characters (measured bodies, detailed faces, hairstyles and clothing fitted to each body) in the Unity Editor or at runtime, with the Built-in Render Pipeline or URP. Use it as a character creator in the editor, as a random NPC generator in your game, or to export ready-made characters as prefabs. It is free for open-source projects under GPL-3.0; closed-source games need a commercial license.
+
+Describe a person with physical measurements, shape the face, pick a hairstyle and an outfit, and the kit builds skinned, rigged meshes with clothing fitted to that exact body. It works in Play mode, in an Edit Mode window and in player builds.
 
 **[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (WebGL, about 170 MB download, desktop browser with WebGL 2 recommended).
 
@@ -22,6 +24,15 @@ Free, open-source (GPL-3.0) runtime character generator for Unity 6. Describe a 
 - **Demo studio.** A Play mode scene with four editable characters, camera framings and drag-to-rotate. The same scene is the browser demo.
 - **Render pipelines.** Built-in and Universal (URP 17.3). Characters follow scene lights, shadows, light probes and reflection probes.
 - **Background fitting.** Refits run in stages off the main thread on desktop. The previous character stays visible until the replacement is ready.
+
+## Use cases
+
+- **Random NPCs and crowds.** Create varied background characters from a seed at runtime. `CharacterPreset.Random(seed)` returns the same character for the same seed. On desktop, staged fitting (`BeginFit` / `Step` / `Take`) runs off the main thread while the previous character stays visible.
+- **A character creator in your game.** The Demo Studio sample is a working editor with body, face and outfit controls, undo/redo, random characters and JSON copy/paste. Use it as a starting point for your own UI.
+- **Ready-made characters for a project.** Make characters in the Edit Mode window and export them as prefabs with a Humanoid Avatar, so no runtime generation is needed. FBX export is available for other tools.
+- **Prototypes and placeholders.** Clothed humanoid characters of different heights and builds for blocking out scenes, testing animation or checking scale.
+- **AI-assisted workflows.** Describe characters in words and let an AI coding assistant write the presets (see [AI-friendly](#ai-friendly-ready-characters-without-learning-character-generation)).
+- **A base for your own generator.** Call Humagen from your level or population generator, or extend its source (see [Use Humagen as the base of your own generation](#use-humagen-as-the-base-of-your-own-generation)).
 
 ## Requirements
 
@@ -82,6 +93,36 @@ public class ExampleAvatar : MonoBehaviour
 
 If your scripts use assembly definitions, reference `PapaNov.Humagen`. The full guide covers presets, wardrobe IDs, staged fitting, Humanoid animation, export and lighting: [Documentation/QuickStart.md](Documentation/QuickStart.md).
 
+## AI-friendly: ready characters without learning character generation
+
+You do not need to know how bodies, faces or clothing are generated to put Humagen characters in a game. Characters are described by data that you or an AI coding assistant can write, and the kit builds them.
+
+- **Characters are plain JSON presets.** A preset has three parts. `build` holds `Height` (metres), `Mass` (kg), `Muscle`, `Frame`, the body blend `Sex` and a `Face` block with named fields such as `age`, `jaw`, `cheekbones`, `nose`, `lips`, `hair`, `beard` and `skinRGB`. `outfit` lists garment IDs such as `"wood-coat"`, `"wood-pants"`, `"plate-carrier"`, `"dive-full"`, `"orange-pfd"` and `"deck-shoes"`. `detail` selects the hair detail profile: `0` for Scene, `1` for Portrait. Save a preset with **Save JSON** in the window or with `preset.ToJson()`. Give it to an assistant together with a text description, for example "a tall, heavy-set man in his fifties in a wetsuit and life vest". Load the result with **Load JSON** or `CharacterPreset.FromJson(json)`.
+- **Bad values are rejected, not rendered.** `FromJson` checks the whole preset: height 1.50–1.95 m, BMI 17–36, face fields within their ranges, known garment IDs and one garment per slot. An invalid preset throws an exception that names the problem and is never built into a broken mesh.
+- **A few calls at runtime.** `CharacterPreset.Example(0..3)` returns the four demo characters, and `CharacterPreset.Random(seed)` returns a repeatable random one. `preset.Create(parent)` builds the character. `figure.AddAnimator(controller)` adds a Humanoid Avatar, so standard Mecanim clips play on it.
+
+```csharp
+// A preset written or edited by an assistant, saved as a text asset
+var preset = CharacterPreset.FromJson(presetJson.text);
+var figure = preset.Create(transform);
+figure.AddAnimator(humanoidController);
+```
+
+- **Straight into the game.** In the editor, **Export > Prefab…** or `CharacterExport.ExportPrefab(preset, "Assets/Characters/Hero.prefab")` saves a prefab with the meshes, materials and Humanoid Avatar. It needs no runtime fitting. **Export > FBX…** (`CharacterExport.ExportFbx`) writes a model for other tools.
+
+### Use Humagen as the base of your own generation
+
+Humagen can be the character layer of your own generator. These extension points exist in the code today:
+
+- **Presets from your own rules.** Presets are plain data. Build them in code: `Build.Random(seed, sexBias)` for a body, `FaceSpec.Generate(FaceSpec.Version, seed)` for a face, or set the fields directly. Store them as JSON and create characters with `preset.Create(parent)` or `preset.BeginFit(armLift, parent)`.
+- **Body proportions.** Besides height, mass, muscle, frame and body blend, `build.Delta[Measure.X]` adjusts single measures (`Shoulders`, `Chest`, `Waist`, `Hips`, `LegFraction`, `ArmLength`, `LegGirth`, `ArmGirth`, `NeckLength`, `NeckWidth`, `Head`, `Hand`, `Foot`) within −0.2…0.2.
+- **Face morphs.** The named `FaceSpec` controls drive 60 stored face morph fields, plus hairstyle, beard and skin, hair and iris colours. Change them per character, or apply them live with `figure.SetFace(spec)`.
+- **Outfits.** Combine the built-in garments by ID. `Wardrobe.Items` lists every garment with its slot and layer. `Wardrobe.Dress(figure, ids)` followed by `figure.Pose()` re-dresses an existing figure.
+- **Regular Unity objects.** `figure.Root` is the root Transform of a normal GameObject hierarchy with skinned meshes and a skeleton (`figure.Joints`), so your code can add components, colliders or animation.
+- **New garments, materials and morph targets** need changes to the package source. Garments are C# code: a `[Garments]` method on `Figure.Tailor` returns `GarmentDef` entries with their cutting code. Shaders, textures and body data live in `Resources/Humagen`. There is no registration API for other assemblies. The GPL allows such changes; for closed-source products the commercial license applies.
+
+Exported characters are covered by the same license as the kit. They are free in open-source projects under GPL-3.0-only with the additional permission. A closed-source game that uses them needs a commercial license (see [License](#license)).
+
 ## Running the tests
 
 The package ships 132 EditMode test cases (presets, fitting of every garment, faces, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
@@ -106,6 +147,32 @@ Then open **Window > General > Test Runner** and run **EditMode**.
 - Clothing follows the skeleton through linear skinning during animation; deep knee bends and large neck turns show the usual skinning creases. Clavicles, fingers, toes, eyes and jaw are not part of the Humanoid mapping.
 - FBX export stores geometry, skeleton, vertex colours and material slots; the kit's own shading needs the prefab export.
 - Exported prefabs are large (a Scene detail character is about 28–45 MB).
+
+## FAQ
+
+**What is Humagen?**
+A free, open-source procedural character generator for Unity 6. It builds clothed, rigged humanoid characters from body measurements, a face description and an outfit, in the editor or at runtime.
+
+**Can I generate random NPCs at runtime?**
+Yes. `CharacterPreset.Random(seed)` returns a repeatable random character with body, face, hairstyle and outfit. `preset.Create(parent)`, or staged fitting with `BeginFit`, builds it in a player build.
+
+**Does it work with URP?**
+Yes. It supports the Built-in Render Pipeline and URP 17.3 with the same materials. A few URP lighting features are not applied to characters; see [Limitations](#limitations).
+
+**Can the characters play Mecanim (Humanoid) animations?**
+Yes. `figure.AddAnimator(controller)` adds a Humanoid Avatar built for that body. Exported prefabs include it too. Fingers, toes, eyes and jaw are not mapped.
+
+**Is this MakeHuman in Unity?**
+Humagen uses body and face data converted from MakeHuman CC0 assets, but it is a separate generator written for Unity. You do not need MakeHuman installed, and it does not import MakeHuman files. The clothing, fitting and face solver are Humagen's own code.
+
+**Can I export characters to Blender or other tools?**
+Yes, as FBX through Unity's FBX Exporter (`com.unity.formats.fbx`). The FBX stores geometry, skeleton, vertex colours and material slots. Humagen's own shading needs the prefab export.
+
+**Can I use it in a commercial or closed-source game?**
+In a game whose source is released under the GPL, yes, for free, including commercially. A closed-source game, including one that only uses characters exported with Humagen, needs a commercial license from Papa NOV (hello@papanov.dev).
+
+**Which platforms are supported?**
+It is tested in the Unity Editor and players on Linux x86-64, and in WebGL (the browser demo). Native binaries for Windows x64 and macOS are included but not yet tested in Unity on those systems. Android and iOS are not supported: there is no native face solver build for them.
 
 ## Support the project
 
