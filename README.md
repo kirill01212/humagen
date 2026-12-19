@@ -1,5 +1,7 @@
 # Humagen — Procedural Characters for Unity
 
+**What it is:** a Unity 6 package (`com.papanov.humagen`) for Unity developers that generates clothed, rigged adult humanoid characters from JSON presets, in the Editor or at runtime, with the Built-in Render Pipeline or URP 17.3. License: GPL-3.0-only with an additional permission for Unity and platform components; closed-source games need a commercial license from Papa NOV.
+
 Humagen is a free, open-source procedural character generator for Unity 6. It creates clothed, rigged humanoid characters (measured bodies, detailed faces, hairstyles and clothing fitted to each body) in the Unity Editor or at runtime, with the Built-in Render Pipeline or URP. Use it as a character creator in the editor, as a random NPC generator in your game, or to export ready-made characters as prefabs. It is free for open-source projects under GPL-3.0; closed-source games need a commercial license.
 
 Describe a person with physical measurements, shape the face, pick a hairstyle and an outfit, and the kit builds skinned, rigged meshes with clothing fitted to that exact body. It works in Play mode, in an Edit Mode window and in player builds.
@@ -65,7 +67,11 @@ The package appears as **Humagen** under *Packages*. To get the demo scene, sele
 
 Download `Humagen-<version>.unitypackage` from the [Releases](https://github.com/kirill01212/humagen/releases) page and choose **Assets > Import Package > Custom Package...**. Import everything. The kit lands in `Assets/PapaNov/Humagen`, the demo scene is `Assets/PapaNov/Humagen/Demo/Studio.unity`.
 
-Use one installation method per project, not both.
+### Option C: OpenUPM
+
+The package is also published on the [OpenUPM registry](https://openupm.com/packages/com.papanov.humagen/) as `com.papanov.humagen`. With [openupm-cli](https://github.com/openupm/openupm-cli), run `openupm add com.papanov.humagen` in the project folder, or add the scoped registry as shown on the package page.
+
+Use one installation method per project.
 
 ## Quick start
 
@@ -95,6 +101,25 @@ public class ExampleAvatar : MonoBehaviour
 
 If your scripts use assembly definitions, reference `PapaNov.Humagen`. The full guide covers presets, wardrobe IDs, staged fitting, Humanoid animation, export and lighting: [Documentation/QuickStart.md](Documentation/QuickStart.md).
 
+## API overview
+
+Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `PapaNov.Humagen.Editor`.
+
+| Type / member | Purpose |
+|---|---|
+| `CharacterPreset` | A character as data: `build` (body and face), `outfit` (garment IDs), `detail` (`DetailProfile.Scene` or `Portrait`). |
+| `CharacterPreset.Example(0..3)`, `Random(seed)`, `Outfit(0..6)` | The four demo characters, a repeatable random character, the ready outfits named in `CharacterPreset.Looks`. |
+| `CharacterPreset.FromJson(json)`, `preset.ToJson()` | Load a validated preset (throws on invalid values), save a preset. |
+| `preset.Create(parent)`, `preset.CreatePosed(armLift, parent)` | Build a `Figure` synchronously. |
+| `preset.BeginFit(armLift, parent)` → `CharacterFit` | Staged fitting: call `Step()` once per frame until it returns true, then `Take()`; `Dispose()` cancels. |
+| `preset.TryUpdateFace(figure, previous)` | Apply a face-only edit to an existing figure; `false` means create a replacement instead. |
+| `Figure` | The generated character: `Root`, `Joints`, `Pose(armLift)`, `AnimateFace(seconds)`, `SetFace(spec)`, `CurrentFace`, `AddAnimator(controller)`, `Dispose()`. |
+| `Build` | Body: `Height`, `Mass`, `Muscle`, `Frame`, `Sex` (body blend), `Face`, `Delta[Measure.X]`; `Build.Random(seed, sexBias)`. |
+| `FaceSpec` | Face controls, `hair` (`HairStyle`), `beard` (`BeardStyle`), skin, hair and iris colours; `FaceSpec.Generate(FaceSpec.Version, seed)`. |
+| `Wardrobe` | `Items` (every garment with slot and layer), `Dress(figure, ids)`, `DressExact(figure, ids)`. |
+| `CharacterLighting` | `CharacterLighting.Mode = CharacterLightingMode.Scene` or `Studio`; also a component (*Humagen > Character Lighting*). |
+| `CharacterExport` (editor only) | `ExportPrefab(preset, path)`, `ExportFbx(preset, path)`. |
+
 ## AI-friendly: ready characters without learning character generation
 
 You do not need to know how bodies, faces or clothing are generated to put Humagen characters in a game. Characters are described by data that you or an AI coding assistant can write, and the kit builds them.
@@ -109,6 +134,33 @@ var preset = CharacterPreset.FromJson(presetJson.text);
 var figure = preset.Create(transform);
 figure.AddAnimator(humanoidController);
 ```
+
+A complete preset, from the examples on the [Humagen page](https://papanov.dev/humagen/) (`hair` 0 = Crop, `beard` 3 = Full, colours are 0xRRGGBB written as integers, `detail` 0 = Scene):
+
+```json
+{
+  "build": {
+    "Sex": 0.0,
+    "Height": 1.72,
+    "Mass": 84.0,
+    "Muscle": 0.45,
+    "Frame": 0.62,
+    "Face": {
+      "version": 1,
+      "european": 1.0, "african": 0.0, "eastAsian": 0.0,
+      "age": 0.88,
+      "jaw": 0.3, "square": 0.35, "cheekHollow": 0.2,
+      "nose": 0.35, "brows": 0.3, "eyeBag": 0.55, "lips": -0.2,
+      "hair": 0, "beard": 3,
+      "skinRGB": 14197882, "hairRGB": 11053976, "irisRGB": 5404547
+    }
+  },
+  "outfit": ["shore-long", "cargo-shorts", "orange-pfd", "deck-shoes"],
+  "detail": 0
+}
+```
+
+Field names must match exactly: an unknown key is ignored and a missing one becomes 0, so start from a saved preset.
 
 - **Straight into the game.** In the editor, **Export > Prefab…** or `CharacterExport.ExportPrefab(preset, "Assets/Characters/Hero.prefab")` saves a prefab with the meshes, materials and Humanoid Avatar. It needs no runtime fitting. **Export > FBX…** (`CharacterExport.ExportFbx`) writes a model for other tools.
 
@@ -154,6 +206,12 @@ Then open **Window > General > Test Runner** and run **EditMode**.
 
 **What is Humagen?**
 A free, open-source procedural character generator for Unity 6. It builds clothed, rigged humanoid characters from body measurements, a face description and an outfit, in the editor or at runtime.
+
+**Which Unity version do I need, and how do I install it?**
+Unity 6000.3.29f1 or a later 6000.x release, with the Built-in Render Pipeline or URP 17.3. Install from the git URL `https://github.com/kirill01212/humagen.git`, from the `.unitypackage` on the Releases page, or from OpenUPM; see [Installation](#installation).
+
+**Does it need a network connection or an AI service?**
+No. The kit runs entirely locally, makes no network requests and uses no AI service or model. An AI assistant is only one optional way to write JSON presets.
 
 **Can I generate random NPCs at runtime?**
 Yes. `CharacterPreset.Random(seed)` returns a repeatable random character with body, face, hairstyle and outfit. `preset.Create(parent)`, or staged fitting with `BeginFit`, builds it in a player build.

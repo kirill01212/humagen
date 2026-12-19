@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in Humagen does not work as documented
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Humagen version
+      placeholder: "1.0.1"
+    validations:
+      required: true
+  - type: input
+    id: unity
+    attributes:
+      label: Unity version and render pipeline
+      placeholder: "6000.3.29f1, URP 17.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed via
+      options: [git URL, OpenUPM, .unitypackage]
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform (editor / player OS, WebGL)
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and how to reproduce
+      description: If a preset is involved, paste its JSON.
+    validations:
+      required: true

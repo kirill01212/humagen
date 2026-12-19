@@ -1,0 +1,41 @@
+{
+  "repo_notes": [
+    {
+      "content": "Humagen is a Unity 6 UPM package (com.papanov.humagen, also on OpenUPM) that generates clothed, rigged humanoid characters: bodies from height and BMI, faces with 60 morph fields, hairstyles and procedurally fitted clothing, in the Editor or at runtime, with the Built-in Render Pipeline or URP 17.3. Characters are JSON presets (CharacterPreset). User docs: README.md and Documentation/QuickStart.md. Documentation~ holds only images. Native~ is the C++ face solver source; Plugins holds its binaries. License: GPL-3.0-only with an additional permission (LICENSE-EXCEPTION.md); closed-source games need a commercial license (COMMERCIAL-LICENSE.md). Website: https://papanov.dev/humagen/"
+    }
+  ],
+  "pages": [
+    {
+      "title": "Overview",
+      "purpose": "What Humagen is, features, requirements (Unity 6000.3, Built-in RP or URP 17.3), tested platforms and limitations"
+    },
+    {
+      "title": "Installation",
+      "purpose": "Git URL, OpenUPM and .unitypackage installation, the Demo Studio sample"
+    },
+    {
+      "title": "Presets and JSON",
+      "purpose": "CharacterPreset, Build, FaceSpec and outfit garment IDs; FromJson validation; Example and Random"
+    },
+    {
+      "title": "Runtime API and staged fitting",
+      "purpose": "Create, CreatePosed, BeginFit/Step/Take, Figure members, Wardrobe, AnimateFace and SetFace"
+    },
+    {
+      "title": "Clothing fitting",
+      "purpose": "How garments are cut and fitted to the body and arm pose; Figure.Tailor and GarmentDef"
+    },
+    {
+      "title": "Face solver",
+      "purpose": "Face morph fields, the native solver in Native~ and Plugins, hair and beard"
+    },
+    {
+      "title": "Editor window and export",
+      "purpose": "Window > Humagen, CharacterExport prefab and FBX export, Humanoid Avatar"
+    },
+    {
+      "title": "Licensing",
+      "purpose": "GPL-3.0-only with additional permission, commercial license, third-party data (MakeHuman CC0)"
+    }
+  ]
+}

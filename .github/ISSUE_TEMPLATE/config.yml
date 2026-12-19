@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or help with Humagen
+    url: https://github.com/kirill01212/humagen/discussions/categories/q-a
+    about: Ask how to install, write presets, export characters or choose a license. Answered questions stay searchable.
+  - name: Commercial license for a closed-source game
+    url: https://github.com/kirill01212/humagen/blob/main/COMMERCIAL-LICENSE.md
+    about: Closed-source games need a commercial license from Papa NOV (hello@papanov.dev).
