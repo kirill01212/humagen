@@ -55,13 +55,13 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 2. Click **+ > Install package from git URL...**
 3. Enter `https://github.com/kirill01212/humagen.git` and click **Install**.
 
-To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.0.1`. Or add the line to `Packages/manifest.json`:
+To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.1.0`. Or add the line to `Packages/manifest.json`:
 
 ```json
-"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.0.1"
+"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.1.0"
 ```
 
-The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.0.1/Demo Studio/Studio.unity`.
+The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.1.0/Demo Studio/Studio.unity`.
 
 ### Option B: .unitypackage
 
@@ -108,7 +108,7 @@ Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `Papa
 | Type / member | Purpose |
 |---|---|
 | `CharacterPreset` | A character as data: `build` (body and face), `outfit` (garment IDs), `detail` (`DetailProfile.Scene` or `Portrait`). |
-| `CharacterPreset.Example(0..3)`, `Random(seed)`, `Outfit(0..6)` | The four demo characters, a repeatable random character, the ready outfits named in `CharacterPreset.Looks`. |
+| `CharacterPreset.Example(0..3)`, `Random(seed)`, `Outfit(0..6)` | The four demo characters, a repeatable random character in one of the dressed looks, the ready outfits named in `CharacterPreset.Looks` (`Outfit(6)` is Base: underwear only). |
 | `CharacterPreset.FromJson(json)`, `preset.ToJson()` | Load a validated preset (throws on invalid values), save a preset. |
 | `preset.Create(parent)`, `preset.CreatePosed(armLift, parent)` | Build a `Figure` synchronously. |
 | `preset.BeginFit(armLift, parent)` → `CharacterFit` | Staged fitting: call `Step()` once per frame until it returns true, then `Take()`; `Dispose()` cancels. |
@@ -171,7 +171,7 @@ Humagen can be the character layer of your own generator. These extension points
 - **Presets from your own rules.** Presets are plain data. Build them in code: `Build.Random(seed, sexBias)` for a body, `FaceSpec.Generate(FaceSpec.Version, seed)` for a face, or set the fields directly. Store them as JSON and create characters with `preset.Create(parent)` or `preset.BeginFit(armLift, parent)`.
 - **Body proportions.** Besides height, mass, muscle, frame and body blend, `build.Delta[Measure.X]` adjusts single measures (`Shoulders`, `Chest`, `Waist`, `Hips`, `LegFraction`, `ArmLength`, `LegGirth`, `ArmGirth`, `NeckLength`, `NeckWidth`, `Head`, `Hand`, `Foot`) within −0.2…0.2.
 - **Face morphs.** The named `FaceSpec` controls drive 60 stored face morph fields, plus hairstyle, beard and skin, hair and iris colours. Change them per character, or apply them live with `figure.SetFace(spec)`.
-- **Outfits.** Combine the built-in garments by ID. `Wardrobe.Items` lists every garment with its slot and layer. `Wardrobe.Dress(figure, ids)` followed by `figure.Pose()` re-dresses an existing figure.
+- **Outfits.** Combine the built-in garments by ID. `Wardrobe.Items` lists every garment with its slot and layer. Simple underwear shorts with a level hem (`briefs`) are worn whenever no other garment covers the hips. `Wardrobe.Dress(figure, ids)` followed by `figure.Pose()` re-dresses an existing figure.
 - **Regular Unity objects.** `figure.Root` is the root Transform of a normal GameObject hierarchy with skinned meshes and a skeleton (`figure.Joints`), so your code can add components, colliders or animation.
 - **New garments, materials and morph targets** need changes to the package source. Garments are C# code: a `[Garments]` method on `Figure.Tailor` returns `GarmentDef` entries with their cutting code. Shaders, textures and body data live in `Resources/Humagen`. There is no registration API for other assemblies. The GPL allows such changes; for closed-source products the commercial license applies.
 
@@ -179,7 +179,7 @@ Exported characters are covered by the same license as the kit. They are free in
 
 ## Running the tests
 
-The package ships 132 EditMode test cases (presets, fitting of every garment, faces, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
+The package ships 144 EditMode test cases (presets, fitting of every garment, faces, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
 
 ```json
 {

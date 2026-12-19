@@ -382,7 +382,7 @@ namespace PapaNov.Humagen
             }
             Caption(420, "GARMENTS");
             int count = draft.outfit.Length;
-            if (count == 0) Text(new Rect(Inset,448,Inner,24),"Base layer only",15,Paper);
+            if (count == 0) Text(new Rect(Inset,448,Inner,24),"Underwear only",15,Paper);
             int rows = count <= 4 ? 4 : (count + 1) / 2;
             float stride = Mathf.Min(20, 82f / rows);
             for (int i=0; i<count; i++)

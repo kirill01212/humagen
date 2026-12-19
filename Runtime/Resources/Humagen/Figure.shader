@@ -26,6 +26,10 @@ Shader "Humagen/Figure"
         // BodySurface.Fullness). anatomy.w is -tone less twice the
         // arm's share of the skinning (FigureCut).
         float _Tone,_Fold;
+        // 1 while plain briefs are worn (Figure.Wear). Their outline is drawn
+        // per pixel in rest-pose body coordinates, with the rule of Tailor.InBriefs.
+        float _Briefs;
+        float4 _BriefsFrame; // (HipY, 1/LegScale, 1/trunk, 1/HipScale)
         float4 _LimbLift; // left and right arm elevation, then left and right hip flexion
         sampler2D _CutFolds, _Textile, _TextileSurface, _Dermis0, _Dermis1, _DermalSurface;
         struct Input
@@ -93,6 +97,32 @@ Shader "Humagen/Figure"
         #include "FigureThermal.cginc"
         #include "BodyDermis.cginc"
         #include "FigureTorso.cginc"
+        float3 BriefsClothLit(float3 plain,float3 view,float3 cloth,float mottling,
+            float2 fq,float2 fdx,float2 fdy,float3 wx,float3 wy)
+        {
+            float2 tc=.5*(float2(0,1)+frac(fq));
+            float4 fsurf=tex2Dgrad(_TextileSurface,tc,fdx*.5,fdy*.5);
+            float3 fpig=tex2Dgrad(_Textile,tc,fdx*.5,fdy*.5).rgb;
+            float3 tx=cross(wy,plain),ty=cross(plain,wx);
+            float3 ft=tx*fdx.x+ty*fdy.x,fv=tx*fdx.y+ty*fdy.y;
+            float fw=rsqrt(max(1e-20,max(dot(ft,ft),dot(fv,fv))));
+            float2 fg=(fsurf.xy-.5)*.94;
+            float3 fn=normalize(plain+(fg.x*ft+fg.y*fv)*fw);
+            float3 falbedo=cloth*(.37+1.2*fpig+.12*mottling);
+            float fao=.6+.4*fsurf.z;
+            float fgloss=saturate(.10+.21*(.6-fsurf.w));
+            float3 sun=KeyDirection();
+            float fd=saturate(dot(fn,sun)),frim=1-saturate(dot(fn,view));
+            float3 flit=StudioDiffuse(falbedo,fn,fd)*fao*lerp(.72,1.06,saturate(.55+.55*fn.y));
+            float3 fr=reflect(-view,fn),fenv=StudioReflection(fr,fgloss);
+            float3 fh=view+sun;fh*=rsqrt(max(1e-6,dot(fh,fh)));
+            float fpow=exp2(2+10*fgloss);
+            float flobe=pow(saturate(dot(fn,fh)),fpow)*(fpow+2)*.125*fd;
+            float3 fspec=fenv*(.04+.96*pow(frim,5))*fgloss
+                +StudioKey*flobe*(.04+.96*pow(1-saturate(dot(fh,view)),5))*fgloss
+                +fenv*frim*frim*.09*(.5+.5*falbedo);
+            return flit+fspec;
+        }
         float4 frag(Varying i, float face:VFACE):SV_Target
         {
             StudioPixel(i.world);
@@ -120,6 +150,28 @@ Shader "Humagen/Figure"
             float mottling=MaterialNoise(uv*27)-.5;
             float3 albedo=i.color.rgb;
             float gloss=i.color.a,ao=1;
+            float briefsCover=0;
+            float3 briefsCloth=0;
+            float2 briefsFq=0,briefsFdx=0,briefsFdy=0;
+            float3 briefsWx=0,briefsWy=0,briefsPlain=n;
+            UNITY_BRANCH if(_Briefs>.5 && kind<.5 && i.anatomy.w<0){
+                float dy=i.rest.y-_BriefsFrame.x;
+                float qy=.92+dy*(dy<0?_BriefsFrame.y:_BriefsFrame.z);
+                float dTop=.985-qy,dBot=qy-.80,dBand=qy-.966;
+                float wTop=max(length(float2(ddx(dTop),ddy(dTop))),1e-5);
+                float wBot=max(length(float2(ddx(dBot),ddy(dBot))),1e-5);
+                float wBand=max(length(float2(ddx(dBand),ddy(dBand))),1e-5);
+                float limb=saturate((-i.anatomy.w-_Tone)*.5);
+                briefsCover=limb<.5?saturate(dTop/wTop+.5)*saturate(dBot/wBot+.5):0;
+                briefsCloth=lerp(float3(52,53,57),float3(34,35,38),saturate(dBand/wBand+.5))/255;
+                // Precompute derivatives uniformly across the whole body mesh so
+                // skin (DermalLight/Pores/Relief) and cloth (Bump/tex2Dgrad) never
+                // diverge across 2x2 pixel quads at the briefs edge or waist.
+                briefsFq=uv/.16;
+                briefsFdx=ddx(briefsFq);briefsFdy=ddy(briefsFq);
+                briefsWx=ddx(i.world);briefsWy=ddy(i.world);
+                fabric=0;skin=1;gloss=.24;
+            }
             float2 chart=i.detail.xy;
             float eye=0,hair=0,coverage=1;
             float3 tangent=0;
@@ -235,7 +287,11 @@ Shader "Humagen/Figure"
                     }
                 }
                 if(head){
-                    return StudioOutput(DermalLight(bind,i.world,n,albedo,ao,lerp(gloss,.23,ring)));
+                    float4 dermal=DermalLight(bind,i.world,n,albedo,ao,lerp(gloss,.23,ring));
+                    if(briefsCover>0)
+                        dermal.rgb=lerp(dermal.rgb,BriefsClothLit(briefsPlain,view,briefsCloth,mottling,
+                            briefsFq,briefsFdx,briefsFdy,briefsWx,briefsWy),briefsCover);
+                    return StudioOutput(dermal);
                 }
             }
             else if(kind>35.5){
@@ -354,6 +410,9 @@ Shader "Humagen/Figure"
                 spec+=.085*StudioGleam()*smoothstep(.34,.75,r.y);
             }
             lit+=spec*(1-.87*root);
+            if(briefsCover>0)
+                lit=lerp(lit,BriefsClothLit(briefsPlain,view,briefsCloth,mottling,
+                    briefsFq,briefsFdx,briefsFdy,briefsWx,briefsWy),briefsCover);
             if(kind>34.5)lit=clamp(lit,0,4);
             return StudioOutput(float4(lit,hair>.5?coverage:1));
         }

@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 
 namespace PapaNov.Humagen
 {
-    public enum Slot { Mask,Glasses,Headwear,Shirt,Jacket,Trousers,Shoes,Vest,Gear,Suit,Armor }
+    public enum Slot { Mask,Glasses,Headwear,Shirt,Jacket,Trousers,Shoes,Vest,Gear,Suit,Armor,Underwear }
     [Flags]
     public enum GarmentParts { None=0, Polo=1, Long=2, Open=4, Pocket=8, Straps=16 }
     public enum Fit { Tight,Loose }
@@ -40,6 +40,8 @@ namespace PapaNov.Humagen
         public Anchor[] anchors=Array.Empty<Anchor>();
         public Tuck tuck;
         internal bool pattern;
+        // Drawn on the body surface by the tailor instead of a separate cut.
+        internal bool painted;
         public GarmentParts parts;
         internal readonly Action<Figure.Tailor> cut;
         internal GarmentDef(string id,Slot slot,int layer,Fit fit,float ease,float thickness,
@@ -75,6 +77,8 @@ namespace PapaNov.Humagen
         internal sealed class Outfit
         {
             public readonly GarmentDef[] items;
+            // Underwear painted on the body. It is never a separate piece.
+            public readonly GarmentDef[] painted;
             public readonly string key;
             public readonly Tuck tuck;
             public readonly bool compact;
@@ -82,7 +86,14 @@ namespace PapaNov.Humagen
             {
                 this.compact=compact;
                 ids??=Array.Empty<string>();
-                items=Array.ConvertAll(ids,Find);
+                var all=Array.ConvertAll(ids,Find);
+                items=Array.FindAll(all,a=>!a.painted);
+                painted=Array.FindAll(all,a=>a.painted);
+                for(int i=0;i<painted.Length;i++)
+                for(int j=0;j<i;j++)
+                    if(painted[i].slot==painted[j].slot)throw new ArgumentException("Two garments occupy "+painted[i].slot);
+                // Briefs are always worn when nothing else covers the crotch.
+                if(painted.Length==0 && !Covers(items,Region.Trunk,Crotch))painted=new[]{Find(Briefs)};
                 foreach(var a in items)
                 {
                     foreach(var b in items)
@@ -96,10 +107,26 @@ namespace PapaNov.Humagen
                     if(items[i].slot==items[j].slot)throw new ArgumentException("Two garments occupy "+items[i].slot);
                 Array.Sort(items,(a,b)=>a.layer!=b.layer?a.layer.CompareTo(b.layer):a.slot.CompareTo(b.slot));
                 key=string.Join("|",Array.ConvertAll(items,a=>a.id));
+                foreach(var a in painted)key+=(key.Length>0?"|":"")+a.id;
+            }
+            internal const string Briefs="briefs";
+            internal static readonly float Crotch=BodyField.T(Region.Trunk,.80f);
+            static bool Covers(GarmentDef[] list,Region part,float t)
+            {
+                foreach(var a in list)if(a.Covers(part,t))return true;
+                return false;
+            }
+            // Outer garments only. Parts of the body under them keep their 1.0 dye.
+            internal bool Clothed(Region part,float t,bool closed=false)
+            {
+                foreach(var a in items)
+                    if(a.Covers(part,t) && !(closed && (a.parts&GarmentParts.Open)!=0))return true;
+                return false;
             }
             public bool Has(Slot slot)
             {
                 foreach(var a in items)if(a.slot==slot)return true;
+                foreach(var a in painted)if(a.slot==slot)return true;
                 return false;
             }
             public bool Hidden(Region region,float t)
@@ -280,7 +307,7 @@ namespace PapaNov.Humagen
         }
 
         public static void Dress(Figure figure,params string[] items)=>DressExact(figure,WithBase(items));
-        // Skip automatic thermal wear. The permanent knit stays in the body mesh.
+        // Skip automatic thermal wear. Briefs are still added when nothing covers the crotch.
         public static void DressExact(Figure figure,params string[] items)=>Dress(figure,new Outfit(items,figure.Detail==DetailProfile.Scene));
         static void Dress(Figure f,Outfit outfit)
         {
@@ -318,6 +345,9 @@ namespace PapaNov.Humagen
             var old=Kit;
             old?.actors.Remove(this);kit.actors.Add(this);
             Kit=kit;
+            bool briefs=kit.outfit.Has(Slot.Underwear);
+            clothing.SetFloat("_Briefs",briefs?1:0);
+            if(briefs)clothing.SetVector("_BriefsFrame",Field.Rig.BriefsFrame);
             if(kit.pieces.Exists(p=>p.def.id=="wood-coat" || p.def.id=="wood-pants"))BindWoodlandMaps();
             if(kit.pieces.Exists(p=>p.def.id=="plate-carrier"))BindCarrierMaps();
             for(int i=0;i<layers.Length;i++)

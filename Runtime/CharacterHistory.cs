@@ -5,7 +5,7 @@ namespace PapaNov.Humagen
 {
     public partial struct CharacterPreset
     {
-        public const int Slots=(int)Slot.Armor+1;
+        public const int Slots=(int)Slot.Underwear+1;
         public static readonly List<GarmentDef>[] Catalogue=Index();
         static List<GarmentDef>[] Index()
         {

@@ -19,6 +19,7 @@ namespace PapaNov.Humagen
                 var surface=field.Surface;
                 var table=surface.nodes;
                 var skin=surface.Cut(outfit);
+                bool bareChest=BareChest;
                 // Trim the skin inside the garment return. A shared vertex
                 // exactly on a sewing line would carry the covered skin
                 // past that line into the adjacent, exposed triangle.
@@ -54,6 +55,8 @@ namespace PapaNov.Humagen
                     if(!trim.TryGetValue(k,out var v))v=table[k];
                     var p=v.pattern;
                     var color=BaseDye(v);
+                    // Restore the nipples where no garment covers the chest.
+                    if(bareChest && k<surface.chestRelief.Length)v.p+=surface.chestRelief[k];
                     // Negative masks select body relief. The positive range is
                     // reserved for the imported face and hand UV charts. The
                     // arm's share of the skinning, times -2, tells the shader

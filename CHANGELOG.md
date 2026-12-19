@@ -4,6 +4,18 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-19
+
+### Changed
+- Base look: underwear only. The upper body is the character's own skin, and simple dark underwear shorts with a level hem (`briefs`) replace the knit top and shorts. The Base outfit is still available in the editor window, the demo studio and as `CharacterPreset.Outfit(6)`.
+- The underwear shorts (`briefs`) are a wardrobe item (`Wardrobe.Find("briefs")`, slot `Underwear`). They are drawn on the body surface, so they are part of the body mesh in every LOD, prefab and FBX export. They are worn automatically whenever no other garment covers the hips: empty outfits, JSON presets without trousers, shorts or a suit, and `Wardrobe.DressExact`.
+- `CharacterPreset.Random(seed)` picks only dressed looks. Seeds that gave a dressed look in 1.0.1 give the same character; seeds that gave Base now give a dressed look.
+- All other looks render exactly as in 1.0.1.
+
+### Added
+- `CharacterPreset.BaseLook`, the index of the Base look in `CharacterPreset.Looks`.
+- EditMode tests for the underwear shorts, outfits without lower garments and random looks (144 tests in total).
+
 ## [1.0.1] - 2026-12-19
 
 ### Changed

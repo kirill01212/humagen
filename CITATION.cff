@@ -11,7 +11,7 @@ authors:
   - name: "Papa NOV"
     website: "https://papanov.dev/"
     email: "hello@papanov.dev"
-version: "1.0.1"
+version: "1.1.0"
 date-released: "2026-12-19"
 license: GPL-3.0-only
 repository-code: "https://github.com/kirill01212/humagen"

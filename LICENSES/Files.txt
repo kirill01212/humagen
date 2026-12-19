@@ -7,12 +7,16 @@ CC0 identifies the license of the underlying third-party inputs.
 See CC0-1.0.txt for the dedication and Sources.txt for input hashes.
 
 File	Origin	Terms
+.devin/wiki.json	Project	Project
 .gitattributes	Project	Project
 .github/FUNDING.yml	Project	Project
+.github/ISSUE_TEMPLATE/bug_report.yml	Project	Project
+.github/ISSUE_TEMPLATE/config.yml	Project	Project
 .gitignore	Project	Project
 CHANGELOG.md	Project	Project
 CITATION.cff	Project	Project
 COMMERCIAL-LICENSE.md	Project	Project
+context7.json	Project	Project
 CONTRIBUTING.md	Project	Project
 Demo/Backdrop.shader	Project	Project
 Demo/CharacterStudio.cs	Project	Project

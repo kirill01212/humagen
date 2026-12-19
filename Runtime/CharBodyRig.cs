@@ -16,6 +16,7 @@ namespace PapaNov.Humagen
         internal readonly float ChestY,HeadY,ShoulderY,AnkleY,HipY,LegReach;
         readonly float trunk,ribGrowth,shoulder,neck,waist,chest,armX,headReach;
         internal readonly float NeckSlenderness;
+        internal Vector4 BriefsFrame => new Vector4(HipY, 1f / LegScale, 1f / trunk, 1f / HipScale);
         internal static readonly Vector3[] Pattern={
             new Vector3(0,.96f,0),new Vector3(0,1.08f,-.01f),new Vector3(0,1.27f,-.01f),new Vector3(0,1.50f,0),new Vector3(0,1.58f,.01f),
             new Vector3(-.195f,1.44f,-.01f),new Vector3(-.205f,1.14f,-.02f),new Vector3(-.21f,.88f,0),

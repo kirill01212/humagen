@@ -311,7 +311,7 @@ namespace PapaNov.Humagen.Editor
             row.height = 22;
             Text(row, "GARMENTS", Muted, 12, true);
             row.y += 24;
-            if (draft.outfit.Length == 0) Text(row, "Permanent knit top and shorts", Paper);
+            if (draft.outfit.Length == 0) Text(row, "Underwear only", Paper);
             for (int i = 0; i < draft.outfit.Length; i++)
             {
                 Text(row, draft.outfit[i], Paper);

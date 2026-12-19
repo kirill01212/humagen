@@ -6,7 +6,7 @@ namespace PapaNov.Humagen
     /// <summary>Scene uses compact hair geometry. Portrait retains full strand density.</summary>
     public enum DetailProfile { Scene, Portrait }
 
-    /// <summary>Serializable parameters. A missing outfit selects the permanent foundation only.</summary>
+    /// <summary>Serializable parameters. A missing outfit selects the Base look: briefs only.</summary>
     [Serializable]
     public partial struct CharacterPreset
     {
@@ -50,11 +50,19 @@ namespace PapaNov.Humagen
             return new CharacterPreset { build = body, outfit = Outfit(look) };
         }
 
-        public static CharacterPreset Random(int seed) => new CharacterPreset
+        /// <summary>Index of the Base look (briefs only) in <see cref="Looks"/>.</summary>
+        public const int BaseLook = 6;
+
+        /// <summary>A random build in one of the dressed looks. Never selects <see cref="BaseLook"/>.</summary>
+        public static CharacterPreset Random(int seed)
         {
-            build = Build.Random(seed),
-            outfit = Outfit(new System.Random(seed).Next(Looks.Length))
-        };
+            // Seeds that drew a dressed look in 1.0 keep it. Only a Base draw
+            // takes the next number from the same sequence.
+            var pick = new System.Random(seed);
+            int look = pick.Next(Looks.Length);
+            if (look == BaseLook) look = pick.Next(BaseLook);
+            return new CharacterPreset { build = Build.Random(seed), outfit = Outfit(look) };
+        }
 
         /// <summary>Set both controls in one operation to prevent BMI drift as height changes.</summary>
         public void Resize(float height, float bmi)
