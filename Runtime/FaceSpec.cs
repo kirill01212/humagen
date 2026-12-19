@@ -16,7 +16,12 @@ namespace PapaNov.Humagen
     {
         public const int Version=1;
         public int version,seed;
-        public float sex,bmi,caucasian,african,asian;
+        public float sex,bmi;
+        // Shares of the three MakeHuman base face shapes; they sum to one.
+        // Version 1.0.0 called the first and third caucasian and asian.
+        [UnityEngine.Serialization.FormerlySerializedAs("caucasian")] public float european;
+        public float african;
+        [UnityEngine.Serialization.FormerlySerializedAs("asian")] public float eastAsian;
         public float jaw,chin,cheekbones,nose,noseWidth,eyeSpacing,eyeSize,brows,lips,ears,forehead,eyeTilt;
         public float jawAngle,jawDrop,projection,underbite,cleft,cheekHollow,cheekVolume,cheekHeight;
         public float temple,fullness,mouthDepth,mouthWidth,corners,browDepth,eyeBag,lidFold;
@@ -32,8 +37,8 @@ namespace PapaNov.Humagen
                 if(!(x>=lo && x<=hi))throw new ArgumentOutOfRangeException(name,x,"Face domain");
             }
             Range(sex,0,1,nameof(sex));Range(bmi,17,36,nameof(bmi));
-            Range(caucasian,0,1,nameof(caucasian));Range(african,0,1,nameof(african));Range(asian,0,1,nameof(asian));
-            if(Math.Abs(caucasian+african+asian-1)>1e-6f)throw new ArgumentException("Base weights must sum to one");
+            Range(european,0,1,nameof(european));Range(african,0,1,nameof(african));Range(eastAsian,0,1,nameof(eastAsian));
+            if(Math.Abs(european+african+eastAsian-1)>1e-6f)throw new ArgumentException("Base weights must sum to one");
             Range(age,0,1,nameof(age));Range(square,0,1,nameof(square));
             Range(rectangular,0,1,nameof(rectangular));Range(diamond,0,1,nameof(diamond));
             if((uint)hair>3 || (uint)beard>3)throw new ArgumentOutOfRangeException("Hair or beard ID");
@@ -75,6 +80,71 @@ namespace PapaNov.Humagen
             return s.Append('}').ToString();
         }
 
+        // Face keys renamed in 1.0.1. Old presets and saved faces still load.
+        internal static string LegacyKey(string key)=>key switch {
+            "caucasian"=>nameof(european),
+            "asian"=>nameof(eastAsian),
+            _=>key
+        };
+
+        // Rewrites the renamed keys of every JSON object stored under a "Face"
+        // key before JsonUtility reads it. Other keys, values and layout are kept.
+        internal static string UpgradeJson(string json)
+        {
+            if(json==null || (json.IndexOf("\"caucasian\"",StringComparison.Ordinal)<0 &&
+                              json.IndexOf("\"asian\"",StringComparison.Ordinal)<0))return json;
+            var s=new StringBuilder(json.Length+16);
+            // Depth of each open object that is a face, -1 when outside one.
+            int depth=0,face=-1,i=0;
+            string lastKey=null;
+            while(i<json.Length){
+                char c=json[i];
+                if(c=='"'){
+                    int end=i+1;
+                    while(end<json.Length && json[end]!='"')end+=json[end]=='\\'?2:1;
+                    if(end>=json.Length)return json;  // Malformed: let JsonUtility report it.
+                    string text=json.Substring(i+1,end-i-1);
+                    int next=end+1;
+                    while(next<json.Length && char.IsWhiteSpace(json[next]))next++;
+                    bool isKey=next<json.Length && json[next]==':';
+                    if(isKey){
+                        lastKey=text;
+                        if(face==depth){
+                            string renamed=LegacyKey(text);
+                            if(renamed!=text){
+                                if(HasKey(json,i,renamed))throw new FormatException("Face has both "+text+" and "+renamed);
+                                text=renamed;
+                            }
+                        }
+                    }
+                    s.Append('"').Append(text).Append('"');
+                    i=end+1;
+                    continue;
+                }
+                if(c=='{'){
+                    depth++;
+                    if(face<0 && lastKey=="Face")face=depth;
+                    lastKey=null;
+                }
+                else if(c=='}'){
+                    if(face==depth)face=-1;
+                    depth--;
+                }
+                else if(c==',' || c=='[')lastKey=null;
+                s.Append(c);
+                i++;
+            }
+            return s.ToString();
+        }
+
+        // True if the face object around position at also has the key name.
+        static bool HasKey(string json,int at,string name)
+        {
+            int open=json.LastIndexOf('{',at),close=json.IndexOf('}',at);
+            return open>=0 && close>open &&
+                json.IndexOf("\""+name+"\"",open,close-open,StringComparison.Ordinal)>=0;
+        }
+
         public static FaceSpec Load(string json)
         {
             string s=json.Trim();
@@ -85,7 +155,7 @@ namespace PapaNov.Humagen
                 var pair=item.Split(':');
                 string k=pair[0].Trim();
                 if(pair.Length!=2 || k.Length<3 || k[0]!='"' || k[k.Length-1]!='"')throw new FormatException(k);
-                string name=k.Substring(1,k.Length-2);
+                string name=LegacyKey(k.Substring(1,k.Length-2));
                 var field=typeof(FaceSpec).GetField(name,BindingFlags.Instance|BindingFlags.Public);
                 if(field==null || !seen.Add(name))throw new FormatException(k);
                 var type=field.FieldType;
@@ -121,7 +191,7 @@ namespace PapaNov.Humagen
             float tone=Mathf.Clamp01(.06f+.42f*a+.17f*b+.42f*U());
             var f=new FaceSpec {
                 version=version,seed=seed,sex=sex,bmi=18+16*U(),age=.05f+.91f*U(),
-                caucasian=1-Math.Max(h,k),african=a,asian=b,
+                european=1-Math.Max(h,k),african=a,eastAsian=b,
                 jaw=.49f*Signed(),chin=.12f+.26f*Signed(),cheekbones=.16f+.53f*Signed(),
                 nose=.80f*Signed(),noseWidth=.83f*Signed(),eyeSpacing=.87f*Signed(),eyeSize=.51f*Signed(),
                 brows=.54f*Signed(),lips=.51f*Signed(),ears=.49f*Signed(),forehead=.42f*Signed(),eyeTilt=.51f*Signed(),
@@ -143,7 +213,7 @@ namespace PapaNov.Humagen
             // Fixed face values of the four example presets.
             FaceSpec spec=id switch {
                 1=>new FaceSpec {
-                    version=1,seed=1,sex=0,bmi=25.24933720489837f,caucasian=1,african=0,asian=0,jaw=0.27f,
+                    version=1,seed=1,sex=0,bmi=25.24933720489837f,european=1,african=0,eastAsian=0,jaw=0.27f,
                     chin=0.035f,cheekbones=0.36f,nose=0.16f,noseWidth=0.21f,eyeSpacing=0,eyeSize=-0.13f,
                     brows=-0.23f,lips=-0.25f,ears=0,forehead=0,eyeTilt=0,jawAngle=0.26f,jawDrop=0.18f,
                     projection=0.3f,underbite=0,cleft=0.32f,cheekHollow=-0.27f,cheekVolume=-0.23f,
@@ -153,7 +223,7 @@ namespace PapaNov.Humagen
                     hairRGB=0x35211d,irisRGB=0x25413c,
                 },
                 2=>new FaceSpec {
-                    version=1,seed=2,sex=0,bmi=18.599213518971197f,caucasian=1,african=0,asian=0,
+                    version=1,seed=2,sex=0,bmi=18.599213518971197f,european=1,african=0,eastAsian=0,
                     jaw=-0.14f,chin=0.19f,cheekbones=0.35f,nose=0.62f,noseWidth=-0.29f,eyeSpacing=-0.38f,
                     eyeSize=-0.18f,brows=0.26f,lips=-0.34f,ears=0.51f,forehead=0.23f,eyeTilt=-0.28f,
                     jawAngle=0.11f,jawDrop=0.07f,projection=0.28f,underbite=-0.035f,cleft=0,cheekHollow=-0.19f,
@@ -163,7 +233,7 @@ namespace PapaNov.Humagen
                     skinRGB=0xe3a47c,hairRGB=0x8c4829,irisRGB=0x315f7b,
                 },
                 3=>new FaceSpec {
-                    version=1,seed=3,sex=1,bmi=33.694937541091385f,caucasian=1,african=0,asian=0,
+                    version=1,seed=3,sex=1,bmi=33.694937541091385f,european=1,african=0,eastAsian=0,
                     jaw=0.14f,chin=-0.055f,cheekbones=0.25f,nose=-0.11f,noseWidth=0.6f,eyeSpacing=0.54f,
                     eyeSize=0.045f,brows=-0.25f,lips=0.26f,ears=-0.3f,forehead=0.51f,eyeTilt=0.23f,
                     jawAngle=0.09f,jawDrop=0.085f,projection=0.41f,underbite=-0.04f,cleft=0.055f,
@@ -173,7 +243,7 @@ namespace PapaNov.Humagen
                     beard=BeardStyle.Shaved,skinRGB=0x985a40,hairRGB=0x261919,irisRGB=0x563321,
                 },
                 4=>new FaceSpec {
-                    version=1,seed=4,sex=1,bmi=21.564544913741823f,caucasian=1,african=0,asian=0,
+                    version=1,seed=4,sex=1,bmi=21.564544913741823f,european=1,african=0,eastAsian=0,
                     jaw=-0.16f,chin=0.06f,cheekbones=0.28f,nose=-0.31f,noseWidth=-0.43f,eyeSpacing=0.29f,
                     eyeSize=0.27f,brows=0.5f,lips=0.09f,ears=-0.5f,forehead=-0.19f,eyeTilt=0.59f,
                     jawAngle=0.06f,jawDrop=0.055f,projection=0.35f,underbite=-0.03f,cleft=0,cheekHollow=-0.13f,

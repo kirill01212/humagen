@@ -11,16 +11,12 @@ File	Origin	Terms
 .github/FUNDING.yml	Project	Project
 .gitignore	Project	Project
 CHANGELOG.md	Project	Project
+CITATION.cff	Project	Project
 COMMERCIAL-LICENSE.md	Project	Project
 CONTRIBUTING.md	Project	Project
 Demo/Backdrop.shader	Project	Project
 Demo/CharacterStudio.cs	Project	Project
 Documentation/QuickStart.md	Project	Project
-Documentation~/images/bodies.jpg	Project	Project
-Documentation~/images/editor.jpg	Project	Project
-Documentation~/images/faces.jpg	Project	Project
-Documentation~/images/lighting.jpg	Project	Project
-Documentation~/images/lineup.jpg	Project	Project
 Editor/CharacterExport.cs	Project	Project
 Editor/CharacterPreview.cs	Project	Project
 Editor/Fbx/CharacterFbx.cs	Project	Project

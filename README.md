@@ -6,6 +6,8 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 
 **[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (WebGL, about 170 MB download, desktop browser with WebGL 2 recommended).
 
+**[See examples on the Humagen page](https://papanov.dev/humagen/)**: characters built from JSON presets that an AI assistant wrote from one-sentence requests, with the presets shown next to the renders.
+
 ![Four generated characters in the demo studio](Documentation~/images/lineup.jpg)
 
 | | |
@@ -51,13 +53,13 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 2. Click **+ > Install package from git URL...**
 3. Enter `https://github.com/kirill01212/humagen.git` and click **Install**.
 
-To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.0.0`. Or add the line to `Packages/manifest.json`:
+To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.0.1`. Or add the line to `Packages/manifest.json`:
 
 ```json
-"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.0.0"
+"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.0.1"
 ```
 
-The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.0.0/Demo Studio/Studio.unity`.
+The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.0.1/Demo Studio/Studio.unity`.
 
 ### Option B: .unitypackage
 
@@ -97,7 +99,7 @@ If your scripts use assembly definitions, reference `PapaNov.Humagen`. The full 
 
 You do not need to know how bodies, faces or clothing are generated to put Humagen characters in a game. Characters are described by data that you or an AI coding assistant can write, and the kit builds them.
 
-- **Characters are plain JSON presets.** A preset has three parts. `build` holds `Height` (metres), `Mass` (kg), `Muscle`, `Frame`, the body blend `Sex` and a `Face` block with named fields such as `age`, `jaw`, `cheekbones`, `nose`, `lips`, `hair`, `beard` and `skinRGB`. `outfit` lists garment IDs such as `"wood-coat"`, `"wood-pants"`, `"plate-carrier"`, `"dive-full"`, `"orange-pfd"` and `"deck-shoes"`. `detail` selects the hair detail profile: `0` for Scene, `1` for Portrait. Save a preset with **Save JSON** in the window or with `preset.ToJson()`. Give it to an assistant together with a text description, for example "a tall, heavy-set man in his fifties in a wetsuit and life vest". Load the result with **Load JSON** or `CharacterPreset.FromJson(json)`.
+- **Characters are plain JSON presets.** A preset has three parts. `build` holds `Height` (metres), `Mass` (kg), `Muscle`, `Frame`, the body blend `Sex` and a `Face` block with named fields such as `age`, `jaw`, `cheekbones`, `nose`, `lips`, `hair`, `beard` and `skinRGB`. The face fields `european`, `african` and `eastAsian` are the shares of the three MakeHuman base face shapes and sum to 1. `outfit` lists garment IDs such as `"wood-coat"`, `"wood-pants"`, `"plate-carrier"`, `"dive-full"`, `"orange-pfd"` and `"deck-shoes"`. `detail` selects the hair detail profile: `0` for Scene, `1` for Portrait. Save a preset with **Save JSON** in the window or with `preset.ToJson()`. Give it to an assistant together with a text description, for example "a tall, heavy-set man in his fifties in a wetsuit and life vest". Load the result with **Load JSON** or `CharacterPreset.FromJson(json)`.
 - **Bad values are rejected, not rendered.** `FromJson` checks the whole preset: height 1.50–1.95 m, BMI 17–36, face fields within their ranges, known garment IDs and one garment per slot. An invalid preset throws an exception that names the problem and is never built into a broken mesh.
 - **A few calls at runtime.** `CharacterPreset.Example(0..3)` returns the four demo characters, and `CharacterPreset.Random(seed)` returns a repeatable random one. `preset.Create(parent)` builds the character. `figure.AddAnimator(controller)` adds a Humanoid Avatar, so standard Mecanim clips play on it.
 

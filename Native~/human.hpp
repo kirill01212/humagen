@@ -22,8 +22,8 @@ struct Human {
                 const auto &x = Data.bases[axis];
                 const auto &y = Data.bases[axis + 1];
                 int k = slot * 3;
-                return Vec(x[k] * f.african + y[k] * f.asian, x[k + 1] * f.african + y[k + 1] * f.asian,
-                           x[k + 2] * f.african + y[k + 2] * f.asian) *
+                return Vec(x[k] * f.african + y[k] * f.eastAsian, x[k + 1] * f.african + y[k + 1] * f.eastAsian,
+                           x[k + 2] * f.african + y[k + 2] * f.eastAsian) *
                        .0001f;
             };
             // The internal returns meet on a submillimetre arc.

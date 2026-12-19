@@ -4,6 +4,15 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-19
+
+### Changed
+- Renamed face base-shape fields `caucasian`/`asian` to `european`/`eastAsian` (`FaceSpec`, JSON presets). The three fields `european`, `african` and `eastAsian` are the shares of the three MakeHuman base face shapes and sum to 1. Values and rendered characters are unchanged. Old JSON keys are still accepted by `CharacterPreset.FromJson`, `Build.Parse` and `FaceSpec.Load`; saved JSON always uses the new names. Presets that Unity serialized in scenes, prefabs and assets keep their values (`FormerlySerializedAs`). JSON that your own code reads with `JsonUtility.FromJson`, for example a preset nested in your own class, is not converted: load the preset with `CharacterPreset.FromJson` or rename the keys.
+
+### Added
+- `CITATION.cff` with citation metadata.
+- README link to the examples page https://papanov.dev/humagen/.
+
 ## [1.0.0] - 2026-12-19
 
 First public release as Humagen (`com.papanov.humagen`), dual-licensed: GPL-3.0-only with an additional permission for Unity and platform components, and a commercial license for closed-source projects.

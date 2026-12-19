@@ -1,6 +1,6 @@
 {
   "name": "com.papanov.humagen",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "displayName": "Humagen",
   "description": "Runtime character generator for Unity 6: measured bodies, a 60-parameter face, hairstyles and fitted layered clothing, with an Edit Mode window, Humanoid avatars, prefab and FBX export and a demo studio. Built-in and Universal Render Pipelines.",
   "unity": "6000.3",

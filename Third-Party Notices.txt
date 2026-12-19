@@ -11,7 +11,9 @@ revision a8bc2d54ff0ac92e78ff71431b1023eda42bf482. The base mesh credits
 Data Collection AB, Joel Palmius and Jonas Hauquier. Only selected data
 was converted for use by the runtime. The body and head share Human.bytes.
 Related data files are Pattern.bytes, Physique.bytes, Grip.bytes,
-BreastTargets.bytes and FaceBases.bytes. The head and hand textures use the system skin inputs
+BreastTargets.bytes and FaceBases.bytes. The FaceSpec base face shares european, african and eastAsian
+correspond to the MakeHuman targets named caucasian, african and asian.
+The head and hand textures use the system skin inputs
 middleage_caucasian_male and young_caucasian_female. The head maps are
 repacked and the hand maps retain only the hand regions and their margins.
 No MakeHuman application or add-on code is included.

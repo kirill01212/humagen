@@ -77,7 +77,7 @@ namespace PapaNov.Humagen
 
         public string ToJson() => JsonUtility.ToJson(Validated(), true);
 
-        public static CharacterPreset FromJson(string json) => JsonUtility.FromJson<CharacterPreset>(json).Validated();
+        public static CharacterPreset FromJson(string json) => JsonUtility.FromJson<CharacterPreset>(FaceSpec.UpgradeJson(json)).Validated();
 
         /// <summary>Apply a face-only edit to a figure created from the previous preset.
         /// Returns false when the outfit, body, skin pigment or profile needs a full rebuild.</summary>

@@ -44,7 +44,7 @@ namespace PapaNov.Humagen
         public string Serialize() => JsonUtility.ToJson(this);
         public static Build Parse(string json)
         {
-            var b=JsonUtility.FromJson<Build>(json);
+            var b=JsonUtility.FromJson<Build>(FaceSpec.UpgradeJson(json));
             Resolve(b);
             return b;
         }

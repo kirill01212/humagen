@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Humagen in a publication or project documentation, please cite it as below."
+type: software
+title: "Humagen — Procedural Characters for Unity"
+abstract: >-
+  Humagen is a free, open-source procedural character generator for Unity 6.
+  It creates clothed, rigged humanoid characters (measured bodies, detailed
+  faces, hairstyles and clothing fitted to each body) in the Unity Editor or
+  at runtime, with the Built-in Render Pipeline or URP.
+authors:
+  - name: "Papa NOV"
+    website: "https://papanov.dev/"
+    email: "hello@papanov.dev"
+version: "1.0.1"
+date-released: "2026-12-19"
+license: GPL-3.0-only
+repository-code: "https://github.com/kirill01212/humagen"
+url: "https://papanov.dev/humagen/"
+keywords:
+  - Unity
+  - procedural generation
+  - character generator
+  - humanoid characters
+  - UPM package

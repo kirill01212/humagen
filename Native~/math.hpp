@@ -124,7 +124,7 @@ enum class BeardStyle : int { Shaved, Stubble, Moustache, Full };
 // Blittable FaceSpec v1. The packed target order places age before square.
 struct FaceSpec {
     int version, seed;
-    float sex, bmi, caucasian, african, asian;
+    float sex, bmi, european, african, eastAsian;
     float jaw, chin, cheekbones, nose, noseWidth, eyeSpacing, eyeSize, brows, lips, ears, forehead, eyeTilt;
     float jawAngle, jawDrop, projection, underbite, cleft, cheekHollow, cheekVolume, cheekHeight;
     float temple, fullness, mouthDepth, mouthWidth, corners, browDepth, eyeBag, lidFold;
