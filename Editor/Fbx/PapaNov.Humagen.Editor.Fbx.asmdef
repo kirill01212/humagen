@@ -1,0 +1,15 @@
+{
+  "name": "PapaNov.Humagen.Editor.Fbx",
+  "rootNamespace": "PapaNov.Humagen.Editor",
+  "references": [ "PapaNov.Humagen", "PapaNov.Humagen.Editor", "Unity.Formats.Fbx.Editor" ],
+  "includePlatforms": [ "Editor" ],
+  "defineConstraints": [ "HUMAGEN_FBX" ],
+  "versionDefines": [
+    {
+      "name": "com.unity.formats.fbx",
+      "expression": "5.0.0",
+      "define": "HUMAGEN_FBX"
+    }
+  ],
+  "autoReferenced": false
+}

@@ -1,0 +1,166 @@
+Humagen | File-level notices
+
+Paths are relative to the package root (Assets/PapaNov/Humagen in the .unitypackage). Unity importer metadata (.meta),
+including directory metadata, belongs to the project.
+Project identifies package contributions. This index grants no new license.
+CC0 identifies the license of the underlying third-party inputs.
+See CC0-1.0.txt for the dedication and Sources.txt for input hashes.
+
+File	Origin	Terms
+.gitattributes	Project	Project
+.github/FUNDING.yml	Project	Project
+.gitignore	Project	Project
+CHANGELOG.md	Project	Project
+COMMERCIAL-LICENSE.md	Project	Project
+CONTRIBUTING.md	Project	Project
+Demo/Backdrop.shader	Project	Project
+Demo/CharacterStudio.cs	Project	Project
+Documentation/QuickStart.md	Project	Project
+Documentation~/images/bodies.jpg	Project	Project
+Documentation~/images/editor.jpg	Project	Project
+Documentation~/images/faces.jpg	Project	Project
+Documentation~/images/lighting.jpg	Project	Project
+Documentation~/images/lineup.jpg	Project	Project
+Editor/CharacterExport.cs	Project	Project
+Editor/CharacterPreview.cs	Project	Project
+Editor/Fbx/CharacterFbx.cs	Project	Project
+Editor/Fbx/PapaNov.Humagen.Editor.Fbx.asmdef	Project	Project
+Editor/HumagenWindow.cs	Project	Project
+Editor/PapaNov.Humagen.Editor.asmdef	Project	Project
+LICENSE	Free Software Foundation	GPL-3.0 text, verbatim copying permitted
+LICENSE-EXCEPTION.md	Project	Project
+LICENSES/CC0-1.0.txt	CC0 text	CC0-1.0 legal text
+LICENSES/Files.txt	Project	Project
+LICENSES/NativeRuntime.txt	Toolchain authors	Compiler runtime notices and license texts as reproduced in this file
+LICENSES/Sources.txt	Project	Project
+Native~/brows.inl	Project	Project
+Native~/build_linux.sh	Project	Project
+Native~/eyes.inl	Project	Project
+Native~/face.cpp	Project	Project
+Native~/hair.inl	Project	Project
+Native~/human.hpp	Project	Project
+Native~/math.hpp	Project	Project
+Native~/mesh.hpp	Project	Project
+Native~/optics.inl	Project	Project
+Native~/planes.inl	Project	Project
+Native~/README.md	Project	Project
+Native~/skin.inl	Project	Project
+Native~/source.hpp	Project	Project
+Native~/throat.hpp	Project	Project
+package.json	Project	Project
+PapaNov.Humagen.asmdef	Project	Project
+Plugins/macOS/libAtelierFace.dylib	Project and compiler runtime	Project + Apache-2.0 WITH LLVM-exception
+Plugins/WebGL/libAtelierFace.a	Project and compiler runtime	Project + Apache-2.0 WITH LLVM-exception (WebAssembly object code compiled with Emscripten)
+Plugins/x86_64/AtelierFace.dll	Project and compiler runtime	Project + Apache-2.0 WITH LLVM-exception + MIT + MinGW-w64 public domain and ZPL-2.1
+Plugins/x86_64/libAtelierFace.so	Project and compiler runtime	Project + GCC Runtime Library Exception 3.1 for eligible target code
+README.md	Project	Project
+Runtime/BaseLayer.cs	Project	Project
+Runtime/BodyAnatomy.cs	Project	Project
+Runtime/BodyArm.cs	Project	Project
+Runtime/BodyChartFit.cs	Project	Project
+Runtime/BodyHip.cs	Project	Project
+Runtime/BodyProportions.cs	Project	Project
+Runtime/BodyQuery.cs	Project	Project
+Runtime/BodySections.cs	Project	Project
+Runtime/BodySurface.cs	Project	Project
+Runtime/BodyThorax.cs	Project	Project
+Runtime/BodyThroat.cs	Project	Project
+Runtime/BodyTorso.cs	Project	Project
+Runtime/BodyYoke.cs	Project	Project
+Runtime/CharacterFit.cs	Project	Project
+Runtime/CharacterHistory.cs	Project	Project
+Runtime/CharacterLighting.cs	Project	Project
+Runtime/CharacterPreset.cs	Project	Project
+Runtime/CharBodyField.cs	Project	Project
+Runtime/CharBodyRig.cs	Project	Project
+Runtime/CharBuilds.cs	Project	Project
+Runtime/CharFitMask.cs	Project	Project
+Runtime/CharFitSurface.cs	Project	Project
+Runtime/CharHuman.cs	Project	Project
+Runtime/CharIntersections.cs	Project	Project
+Runtime/CharPatterns.cs	Project	Project
+Runtime/CharWardrobe.cs	Project	Project
+Runtime/ClothMembrane.cs	Project	Project
+Runtime/ClothPadding.cs	Project	Project
+Runtime/ClothThermal.cs	Project	Project
+Runtime/FaceHuman.cs	Project	Project
+Runtime/FaceMesh.cs	Project	Project
+Runtime/FaceRuntime.cs	Project	Project
+Runtime/FaceSpec.cs	Project	Project
+Runtime/FacingIndex.cs	Project	Project
+Runtime/Figure.cs	Project	Project
+Runtime/FigureCarrier.cs	Project	Project
+Runtime/FigureClothLod.cs	Project	Project
+Runtime/FigureCut.cs	Project	Project
+Runtime/FigureDetails.cs	Project	Project
+Runtime/FigureDrape.cs	Project	Project
+Runtime/FigureElbow.cs	Project	Project
+Runtime/FigureGrip.cs	Project	Project
+Runtime/FigureGroom.cs	Project	Project
+Runtime/FigureHandMesh.cs	Project	Project
+Runtime/FigureHeadJoin.cs	Project	Project
+Runtime/FigureHeadMesh.cs	Project	Project
+Runtime/FigureHuman.cs	Project	Project
+Runtime/FigureHumanoid.cs	Project	Project
+Runtime/FigureJacket.cs	Project	Project
+Runtime/FigureModel.cs	Project	Project
+Runtime/FigureOptics.cs	Project	Project
+Runtime/FigurePanels.cs	Project	Project
+Runtime/FigureShoulder.cs	Project	Project
+Runtime/FigureSizing.cs	Project	Project
+Runtime/FigureThermal.cs	Project	Project
+Runtime/FigureTrims.cs	Project	Project
+Runtime/FigureVests.cs	Project	Project
+Runtime/FigureWetsuit.cs	Project	Project
+Runtime/FigureWoodland.cs	Project	Project
+Runtime/Resources/Humagen/BodyDermalSurface.png	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/BodyDermis.cginc	Project	Project
+Runtime/Resources/Humagen/BodyDermis0.png	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/BodyDermis1.png	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/BreastTargets.bytes	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Carrier/FieldCut.bytes	Project	Project
+Runtime/Resources/Humagen/Carrier/FieldDye.png	3DTextures.me	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Carrier/FieldHarness.bytes	Project	Project
+Runtime/Resources/Humagen/Carrier/FieldNormal.png	3DTextures.me	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/CutFolds.png	Project	Project
+Runtime/Resources/Humagen/DermalSurface.png	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Dermis0.png	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Dermis1.png	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Face.shader	Project	Project
+Runtime/Resources/Humagen/FaceBases.bytes	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/FaceField.png	Project	Project
+Runtime/Resources/Humagen/Figure.shader	Project	Project
+Runtime/Resources/Humagen/FigureDermis.cginc	Project	Project
+Runtime/Resources/Humagen/FigureFabric.cginc	Project	Project
+Runtime/Resources/Humagen/FigureNeck.cginc	Project	Project
+Runtime/Resources/Humagen/FigureNeoprene.cginc	Project	Project
+Runtime/Resources/Humagen/FigurePanels.cginc	Project	Project
+Runtime/Resources/Humagen/FigureThermal.cginc	Project	Project
+Runtime/Resources/Humagen/FigureTorso.cginc	Project	Project
+Runtime/Resources/Humagen/FigureVests.cginc	Project	Project
+Runtime/Resources/Humagen/FigureWoodland.cginc	Project	Project
+Runtime/Resources/Humagen/Grip.bytes	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/HairLocks.png	Project	Project
+Runtime/Resources/Humagen/Human.bytes	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Pattern.bytes	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Physique.bytes	MakeHuman	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/SceneLighting.cginc	Project	Project
+Runtime/Resources/Humagen/SkinGrain.png	Project	Project
+Runtime/Resources/Humagen/SkinMicro.png	Project	Project
+Runtime/Resources/Humagen/StudioLighting.cginc	Project	Project
+Runtime/Resources/Humagen/Textile.png	Poly Haven	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/TextileSurface.png	Poly Haven	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Woodland/UniformDye.png	3DTextures.me	CC0-1.0 inputs + project processing
+Runtime/Resources/Humagen/Woodland/UniformNormal.png	3DTextures.me	CC0-1.0 inputs + project processing
+Runtime/StudioPose.cs	Project	Project
+Runtime/WoodlandSleeveDrape.cs	Project	Project
+Runtime/WoodlandTrouserDrape.cs	Project	Project
+Samples~/Demo/Studio.unity	Project	Project
+Tests/Editor/BaseTests.cs	Project	Project
+Tests/Editor/FaceTests.cs	Project	Project
+Tests/Editor/FittingTests.cs	Project	Project
+Tests/Editor/PapaNov.Humagen.Tests.asmdef	Project	Project
+Tests/Editor/PresetTests.cs	Project	Project
+Tests/Editor/StudioPanelTests.cs	Project	Project
+Third-Party Notices.txt	Project	Project
+THIRD-PARTY-NOTICES.md	Project	Project

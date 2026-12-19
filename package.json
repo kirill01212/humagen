@@ -1,0 +1,37 @@
+{
+  "name": "com.papanov.humagen",
+  "version": "1.0.0",
+  "displayName": "Humagen",
+  "description": "Runtime character generator for Unity 6: measured bodies, a 60-parameter face, hairstyles and fitted layered clothing, with an Edit Mode window, Humanoid avatars, prefab and FBX export and a demo studio. Built-in and Universal Render Pipelines.",
+  "unity": "6000.3",
+  "unityRelease": "29f1",
+  "documentationUrl": "https://github.com/kirill01212/humagen/blob/main/Documentation/QuickStart.md",
+  "changelogUrl": "https://github.com/kirill01212/humagen/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/kirill01212/humagen#license",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "character",
+    "avatar",
+    "generator",
+    "humanoid",
+    "clothing",
+    "procedural",
+    "makehuman"
+  ],
+  "author": {
+    "name": "Papa NOV",
+    "email": "hello@papanov.dev",
+    "url": "https://github.com/kirill01212/humagen"
+  },
+  "samples": [
+    {
+      "displayName": "Demo Studio",
+      "description": "Play mode studio with four editable characters, camera framings and drag-to-rotate.",
+      "path": "Samples~/Demo"
+    }
+  ],
+  "dependencies": {
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0"
+  }
+}

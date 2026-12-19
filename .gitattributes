@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.bytes binary
+*.so binary
+*.dll binary
+*.dylib binary
+*.a binary
+*.unity text eol=lf linguist-generated
+*.meta text eol=lf linguist-generated

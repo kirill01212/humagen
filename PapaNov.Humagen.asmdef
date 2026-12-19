@@ -1,0 +1,12 @@
+{
+  "name": "PapaNov.Humagen",
+  "rootNamespace": "PapaNov.Humagen",
+  "allowUnsafeCode": true,
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.animation",
+      "expression": "1.0.0",
+      "define": "HUMAGEN_ANIMATION"
+    }
+  ]
+}
