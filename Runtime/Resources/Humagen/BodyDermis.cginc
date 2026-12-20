@@ -1,10 +1,6 @@
 // Pigment and relief are evaluated in head and palm space. These coordinates
 // precede the bone transforms so the details stay fixed during a stroke.
-float Spot(float2 p,float2 centre,float2 width)
-{
-    float2 q=(p-centre)/width;
-    return exp(-dot(q,q));
-}
+// (Spot and _PalmFat are declared in Figure.shader before FigureTorso.)
 
 void Complexion(float3 q,float3 world,float age,float sunburn,float dust,
                 inout float3 dye,inout float3 n,inout float gloss,inout float cavity)
@@ -43,70 +39,140 @@ void Complexion(float3 q,float3 world,float age,float sunburn,float dust,
     gloss+=frontal*(.10*tzone+.05*brow-.064*stain);
 }
 
-float _PalmFat;
 // Landmarks are in the registered hand, before finger flexion.
 // The little finger ends well before the other three.
-void Palm(float3 q,float3 world,float dust,float3 skin,
+// finger (i.cloth, skin only): s along the finger (MCP 0, PIP .40, DIP .72,
+// tip 1, palm/wrist < 0), w across the finger (-1..1, 0 = axis),
+// d dorsovolar (+1 nail side, -1 pad, 0 side wall), fm finger mask
+// (0 palm/wrist, 1 fingers). Zero finger disables every finger effect.
+// No Relief/Coverage/fwidth call sits behind any branch: the caller feeds
+// k (wrist mask) and this function blends by it, so ddx()/ddy() never
+// split across the 2x2 quad at the wrist/palm boundary.
+void Palm(float3 q,float4 finger,float3 world,float dust,float3 skin,float k,
           inout float3 dye,inout float3 n,inout float gloss,inout float cavity)
 {
+    float3 dye0=dye;
+    float gloss0=gloss,cavity0=cavity;
     float x=abs(q.x),y=q.y,z=q.z;
+    float s=finger.x,w=finger.y,d=finger.z,fm=finger.w;
     float dorsal=smoothstep(.195,.21,x);
+    // Finger-space distance fades: s is ~10x finer than world y was, so
+    // PIP/DIP folds and nail borders survive at 4 m while fine wrinkles
+    // (cuticle, stroke detail) still fade before they alias.
+    float fwS=fwidth(s);
+    float fineFade=1-smoothstep(.045,.14,fwS);
+    float macroFade=1-smoothstep(.08,.25,fwS);
+    float fineKeep=max(fineFade,.25);
+    float macroKeep=max(macroFade,.45);
     float2 p=float2(z,y);
     float joint=0,cord=0;
     [unroll] for(int i=0;i<4;i++){
         float root=i==0?.029:i==1?.005:i==2?-.015:-.03;
         float base=i==3?.803:.792;
         float z0=lerp(root,.55*root-.003,smoothstep(base,.878,y));
-        float2 d=p-float2(z0,base);
-        joint+=Spot(d,0,float2(.007,.008));
-        cord+=Spot(d,float2(0,.034),float2(.0029,.031));
+        float2 dd=p-float2(z0,base);
+        joint+=Spot(dd,0,float2(.007,.008));
+        cord+=Spot(dd,float2(0,.034),float2(.0029,.031));
     }
     float relief=(1-.62*_PalmFat)*(1-.26*_Sex)*dorsal;
     float vein=Spot(p,float2(-.01+.004*sin(172*y),.836),float2(.0019,.027))*relief;
-    float tip=z>.018?.727:z>-.011?.718:z>-.033?.729:.760;
-    float axis=z>.018?.0325:z>-.011?.001:z>-.033?-.024:-.037;
-    float joint1=z>.018?.766:z>-.011?.76:z>-.033?.77:.786;
-    float joint2=z>.018?.747:z>-.011?.738:z>-.033?.75:.775;
-    float f=y-tip;
-    float width=z<-.033?.0047:.0057;
-    float rise=z<-.033?.0055:.0068;
-    float slant=z<-.011?.235:.025;
-    float2 uv=float2(z-axis-slant*(f-.007),f-rise-.0017);
-    float creaseDistance=min(abs(y-joint1),abs(y-joint2))+.0003*sin(566*z);
-    float crease=exp(-creaseDistance*creaseDistance*245000)*(.55+.31*MaterialNoise(p*485));
-    crease*=1-smoothstep(.039,.05,z);
-    float size=1-smoothstep(.001,.003,fwidth(y));
-    float nail=Rect(uv,float2(width,rise),.0039);
-    float facing=smoothstep(.194,.199,x-.44*f+(z<-.033?.005:0));
-    float thumb=Rect(float2(.68*(x-.167)-.735*(y-.802),.735*(x-.167)+.68*(y-.802)),
-                     float2(.006,.0076),.0049);
-    if(z>.044){
-        nail=thumb;
-        facing=smoothstep(.059,.064,z);
-    }
-    float plate=facing*Coverage(nail);
-    float cuticle=facing*Coverage(abs(nail-.00045)-.00051);
     // Knuckles and extensor tendons read on the back of a lean hand; the
     // tendons fan out from the wrist.
     float fan=0;
-    [unroll] for(int k=0;k<4;k++){
-        float root=k==0?.029:k==1?.005:k==2?-.015:-.03;
+    [unroll] for(int j=0;j<4;j++){
+        float root=j==0?.029:j==1?.005:j==2?-.015:-.03;
         float t=saturate((y-.80)/.075);
         fan+=Spot(float2(z-lerp(root,.004,t*t),y),float2(0,.835),float2(.0032,.032));
     }
-    float h=.00052*vein+(.0013*cord+.0015*fan)*relief+.0033*joint*relief;
-    h+=.00024*plate-.000051*cuticle-.00027*crease*size;
-    h-=.00019*exp(-pow(abs(y-.848+.0016*cos(z*148)),2)*230000)*(1-dorsal);
+    // Nails: plate on the distal phalanx, centre s0=.875, half-length .11,
+    // half-width .66 (w units), rounded corners. Coverage() AA's the edge
+    // at any distance; the plate itself is never distance-faded away.
+    float nailFace=fm*smoothstep(.22,.52,d)*smoothstep(.68,.75,s);
+    // Isotropic nail space: both axes in plate half-extents, so the corner
+    // radius and cuticle band are even all round (same coverage in w and s).
+    // Centre is slightly distal and the plate slightly shorter: natural,
+    // not a long false nail.
+    float2 nailUV=float2(w/.64,(s-.890)/.092);
+    float nailDist=Rect(nailUV,float2(1.0,1.0),.40);
+    float plate=nailFace*Coverage(nailDist);
+    float cuticle=nailFace*Coverage(abs(nailDist-.03)-.065)*(1-smoothstep(.935,.955,s));
+    float lunula=plate*(1-smoothstep(.38,.45,abs(w)))
+        *smoothstep(.795,.815,s)*(1-smoothstep(.835,.850,s));
+    float freeEdge=plate*smoothstep(.945,.955,s)*(1-smoothstep(.982,.990,s));
+    // Dorsal joint wrinkling: PIP (s .36..44, 2-3 lines) and DIP (s .69..75,
+    // 1-2 lines), noise-modulated along w and falling off to the sides.
+    float dorsSide=smoothstep(.22,.52,d);
+    float palmSide=smoothstep(.22,.52,-d);
+    float sideFall=exp(-w*w*1.1);
+    // fingerSafe gates every finger-space crease out of the palm->finger
+    // boundary ring (fm in (0,1), e.g. the thumb base): s sweeps through 0
+    // inside one triangle there, and un-gated s-peaks would zigzag Relief.
+    float fingerSafe=smoothstep(.80,.98,fm);
+    float noise1=MaterialNoise(float2(w*2.5+13.7,s*30));
+    float noise2=MaterialNoise(float2(w*3.5+7.3,s*42));
+    float pipEnv=smoothstep(.355,.375,s)*(1-smoothstep(.425,.445,s));
+    float dipEnv=smoothstep(.685,.700,s)*(1-smoothstep(.740,.752,s));
+    float pipLines=pipEnv*(.35+.65*(.5+.5*sin(6.283*(s-.36)/.03+noise1*1.4)))*sideFall;
+    float dipLines=dipEnv*(.40+.60*(.5+.5*sin(6.283*(s-.69)/.045+noise2*1.2)))*sideFall;
+    float dorsalLines=(pipLines+dipLines)*dorsSide*fingerSafe;
+    // Proud joint volumes (soft blush, not the 1.2.0 red bumps). MCP comes
+    // from the p-space knuckle spots (joint), not from s: no s-jump at the
+    // palm/finger or thumb boundary ring.
+    float mcpBump=joint*dorsal;
+    float pipBump=exp(-pow((s-.40)/.03,2))*dorsSide*fingerSafe*sideFall;
+    float dipBump=exp(-pow((s-.72)/.025,2))*dorsSide*fingerSafe*sideFall;
+    // Palmar flexion folds: MCP single, PIP double, DIP single. Transverse
+    // falloff keeps them off the side walls (no dark ring around fingers),
+    // MCP is softened so no solid line forms at the palm/finger junction,
+    // and dies toward +z (thumb side).
+    float palmFall=exp(-w*w*.65);
+    float mcpFold=exp(-pow((s-.02)/.014,2))*palmSide*fingerSafe*palmFall*.55
+        *(1-smoothstep(.04,.055,z))*smoothstep(.825,.808,y);
+    float pipFold=(exp(-pow((s-.392)/.012,2))+exp(-pow((s-.408)/.012,2)))*palmSide*fingerSafe*palmFall;
+    float dipFold=exp(-pow((s-.72)/.014,2))*palmSide*fingerSafe*palmFall;
+    float creaseFold=(mcpFold+pipFold+dipFold)*macroKeep;
+    // Palm-only masks: palmar surface of the palm proper (fm < 1, not
+    // dorsal) and the finger pads, and the transverse + thenar palm lines.
+    float palmMask=(1-smoothstep(.35,.55,dorsal))*(1-fm);
+    // A wide soft falloff over the palm: no semicircular tone boundary.
+    float inPalm=(1-smoothstep(.79,.90,y))*palmMask;
+    float padMask=palmSide*fingerSafe*(1-smoothstep(.55,.75,abs(w)))
+        *smoothstep(-.05,.05,s)*(1-smoothstep(.30,.40,s));
+    float transverse=exp(-pow(abs(y-.848+.0016*cos(z*148)),2)*230000)*palmMask;
+    // Thenar crease: an arc around the thenar mound (centre z=.025, y=.840),
+    // radius ~.024. The mound lies toward +z (thumb side), not abs(x).
+    float thenar=exp(-pow((length(float2(z-.030,(y-.840)*.9))-.024)/.006,2))*palmMask*smoothstep(.042,.024,z)*smoothstep(.805,.825,y)*.55;
+    float palmLines=(transverse+thenar)*macroKeep;
+    // Side occlusion between fingers, strongest toward the webs.
+    float sideOcc=smoothstep(.65,.85,abs(w))*smoothstep(-.05,.05,s)
+        *(1-smoothstep(.25,.35,s))*fingerSafe*smoothstep(.044,.028,z);
+    float hHand=.00052*vein+(.0013*cord+.0015*fan)*relief+.0033*joint*relief;
+    hHand+=.00038*plate-.00022*cuticle*fineKeep;
+    hHand-=.00030*dorsalLines*fineKeep+.00028*creaseFold;
+    hHand+=.00040*mcpBump+.00055*pipBump+.00045*dipBump;
+    hHand-=.00019*transverse*macroKeep+.00012*thenar*macroKeep;
+    float h=(1-k)*JointRelief(q)+k*hHand;
     n=Relief(n,world,h);
+    // Soft tonal alignment: warm, slightly lighter palm without a hard
+    // k-line, then palmar warmth and pad lift. No sharp dye step.
     dye=lerp(skin,dye,.18)+skin*.014*dust;
-    dye*=1+joint*dorsal*float3(.14,-.056,-.057);
-    dye*=1-.15*crease*size-.14*cuticle;
+    dye+=(inPalm*.6+padMask*.4)*float3(.012,.006,.002);
+    dye*=1+mcpBump*float3(.055,-.025,-.025)
+        +pipBump*float3(.040,-.018,-.018)+dipBump*float3(.032,-.014,-.014);
+    dye*=1-.09*creaseFold-.10*dorsalLines*fineKeep-.08*palmLines;
+    dye*=1-.15*cuticle*fineKeep;
     dye+=vein*float3(-.039,-.021,.006);
-    float3 keratin=dye*float3(.79,.67,.72)+float3(.245,.222,.212);
+    float3 keratin=dye*float3(.96,.84,.84)+float3(.14,.11,.11);
     dye=lerp(dye,keratin,plate);
-    dye+=plate*Coverage(f-.0031)*.065;
-    gloss=lerp(gloss,.51,plate);
-    cavity=lerp(cavity,1,.68)+.08*cord*relief-.11*crease*size-.15*cuticle;
+    dye+=lunula*float3(.07,.06,.05)+freeEdge*float3(.09,.08,.065);
+    gloss=lerp(gloss,.58,plate);
+    cavity=lerp(cavity,1,.65)+.08*cord*relief
+        -.12*creaseFold-.14*cuticle*fineKeep-.10*dorsalLines*fineKeep;
+    cavity*=1-.18*sideOcc;
+    // Wrist fade: k=0 is pure JointRelief skin, k=1 is the full hand.
+    dye=lerp(dye0,dye,k);
+    gloss=lerp(gloss0,gloss,k);
+    cavity=lerp(cavity0,cavity,k);
 }
 
 // Follow the same sternal head as NeckSection over the coarser

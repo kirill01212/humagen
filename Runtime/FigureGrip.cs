@@ -11,45 +11,13 @@ namespace PapaNov.Humagen
         // before grading. Keep individual variation within a small band.
         static float ExtraReach(Dims d)=>Mathf.Clamp(.109f*d.Height/(.165f*d.Hand)-1,.03f,.26f);
 
-        // Free hands use the same axes as the two-bone grip. A flexion
-        // supplied about X would otherwise shear the fingers across the palm.
+        // Procedural hand pose. The Relaxed cascade is the default at
+        // Create(); user poses set through the FigureHands API win over
+        // it, and Animator fully owns all 51 bones (47 Humanoid bones) when present.
         void ShapeHands()
         {
-            for(int i=0;i<2;i++){
-                int k=(int)J.FingersL+2*i;
-                var r=joint[k].localRotation;
-                {
-                    int s=i==0?-1:1;
-                    float angle=Quaternion.Angle(r,Quaternion.identity);
-                    // A transverse curl is a pose request, not a splay.
-                    // Preserve authored grips around the local flexion axis.
-                    var wrist=joint[(int)Wrist(s)];
-                    var chest=joint[(int)J.Chest];
-                    float elevation=Vector3.Dot(chest.up,wrist.position-chest.position)/Rig.Dims.Height;
-                    float raised=Smooth(.10f,.20f,elevation);
-                    float facing=Smooth(.40f,.90f,Mathf.Abs(Vector3.Dot(wrist.right,chest.forward)));
-                    float loose=Mathf.Lerp(.28f,.12f,facing);
-                    float rear=Smooth(-.014f,-.060f,Vector3.Dot(chest.forward,wrist.position-chest.position)/Rig.Dims.Height);
-                    loose+=rear*.094f;
-                    if(Mathf.Abs(r.x)>.0001f && Mathf.Abs(r.x)>Mathf.Abs(r.z)){
-                        float carry=Smooth(19,26,angle)*raised;
-                        Curl(s,Mathf.Lerp(.305f-.065f*raised,.31f+.06f*Smooth(30,50,angle),carry));
-                    }
-                    else if(angle<74*loose)Curl(s,loose);
-                    r=joint[k].localRotation;
-                }
-                float grip=Mathf.Clamp01(Quaternion.Angle(r,Quaternion.identity)/74f);
-                SetShape(i==0?"Left grip":"Right grip",grip*100);
-                // Rotating about a pivot displaced by d adds (I-R)d.
-                // Match the two pivots to the longer fingers without
-                // changing bind transforms, skin weights or a closed grip.
-                float extra=ExtraReach(Rig.Dims)*Mathf.Clamp01(4*(1-grip));
-                for(int m=k;m<=k+1;m++){
-                    int parent=m==k?(int)Wrist(i==0?-1:1):k;
-                    var span=Rig.Bind[m]-Rig.Bind[parent];
-                    joint[m].localPosition=span+extra*(span-joint[m].localRotation*span);
-                }
-            }
+            ApplyHandPose(HandSide.Left);
+            ApplyHandPose(HandSide.Right);
         }
 
         // Resolve the hands after the elbow volumes and the carrying angle.

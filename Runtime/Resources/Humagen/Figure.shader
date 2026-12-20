@@ -107,8 +107,17 @@ Shader "Humagen/Figure"
         #include "FigureWoodland.cginc"
         #include "FigureVests.cginc"
         #include "FigureThermal.cginc"
-        #include "BodyDermis.cginc"
+        // FigureTorso needs Spot and _PalmFat, which BodyDermis used to
+        // provide. They live here now so Torso can come before BodyDermis
+        // (and Palm can call JointRelief directly, no forward declaration).
+        float Spot(float2 p,float2 centre,float2 width)
+        {
+            float2 q=(p-centre)/width;
+            return exp(-dot(q,q));
+        }
+        float _PalmFat;
         #include "FigureTorso.cginc"
+        #include "BodyDermis.cginc"
         float3 BriefsClothLit(float3 plain,float3 view,float3 cloth,float mottling,
             float2 fq,float2 fdx,float2 fdy,float3 wx,float3 wy)
         {
@@ -240,9 +249,11 @@ Shader "Humagen/Figure"
                     albedo*=lerp(1,pow(max(.04,pigment/float3(.84,.65,.54)),1.27),i.detail.w);
                     ao*=lerp(1,surface.z,i.detail.w);
                     gloss=lerp(gloss,.46-.27*surface.w,i.detail.w);
-                    n=Bump(n,i.world,chart,(surface.xy-.5)*1.22*i.detail.w);
+                    float uvJump=step(.15,max(length(ddx(chart)),length(ddy(chart))));
+                    float dermalBump=lerp(1.22,.78,step(i.anatomy.y,1.49))*(1-uvJump);
+                    n=Bump(n,i.world,chart,(surface.xy-.5)*dermalBump*i.detail.w);
                 }
-                if(i.anatomy.w<0 && dot(ray,ray)<36){
+                if(i.anatomy.w<0 && kind<4.5 && dot(ray,ray)<36){
                     float limb=saturate((-i.anatomy.w-_Tone)*.5);
                     BodyRelief(i.anatomy.xyz,i.world,_Tone*(1-ring),limb,_Fold*(1-ring),n);
                     // The deltoid and the clavicle have different chart
@@ -278,7 +289,7 @@ Shader "Humagen/Figure"
                         n=Relief(n,i.world,NeckRelief(q,.35+.56*_Tone));
                     }
                 }
-                else if(i.anatomy.w>=0 && kind>4.5 && dot(ray,ray)<36){
+                else if(kind>4.5 && dot(ray,ray)<36){
                     if(i.anatomy.y>1.49){
                         if(i.anatomy.w>.1)
                             Complexion(i.anatomy.xyz,i.world,_Age,_Freckle,mottling,albedo,n,gloss,ao);
@@ -287,15 +298,15 @@ Shader "Humagen/Figure"
                         // The hand's own surface fades in with its mask
                         // over the wrist, so no line marks where the
                         // forearm ends; the wrist keeps its bones.
+                        // Palm() runs unconditionally here: Relief(),
+                        // Coverage() and fwidth() inside it must never sit
+                        // behind a k-dependent branch, or ddx()/ddy() split
+                        // across the 2x2 quad at the wrist/palm boundary
+                        // (dotted black line). Palm() folds the wrist bones
+                        // (JointRelief) into its single Relief() call and
+                        // blends its result by k itself.
                         float k=smoothstep(.1,.9,i.anatomy.w);
-                        if(k<1)n=Relief(n,i.world,(1-k)*JointRelief(i.anatomy.xyz));
-                        UNITY_BRANCH if(k>0){
-                            float3 albedo0=albedo,n0=n;
-                            float gloss0=gloss,ao0=ao;
-                            Palm(i.anatomy.xyz,i.world,mottling,base,albedo,n,gloss,ao);
-                            albedo=lerp(albedo0,albedo,k);n=normalize(lerp(n0,n,k));
-                            gloss=lerp(gloss0,gloss,k);ao=lerp(ao0,ao,k);
-                        }
+                        Palm(i.anatomy.xyz,i.cloth,i.world,mottling,base,k,albedo,n,gloss,ao);
                     }
                 }
                 if(head){

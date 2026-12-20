@@ -9,19 +9,28 @@ namespace PapaNov.Humagen
     // other joint at its rest orientation.
     public sealed partial class Figure
     {
-        /// <summary>Unity Humanoid bone for each rig joint, or null for an unmapped joint.</summary>
+        /// <summary>Unity Humanoid bone for each rig joint.</summary>
         public static readonly string[] HumanBones =
         {
             "Hips", "Spine", "Chest", "Neck", "Head",
             "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand",
             "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot",
-            null, null, null, null
+            null, null, null, null,
+            "Left Thumb Proximal", "Left Thumb Intermediate", "Left Thumb Distal",
+            "Left Index Proximal", "Left Index Intermediate", "Left Index Distal",
+            "Left Middle Proximal", "Left Middle Intermediate", "Left Middle Distal",
+            "Left Ring Proximal", "Left Ring Intermediate", "Left Ring Distal",
+            "Left Little Proximal", "Left Little Intermediate", "Left Little Distal",
+            "Right Thumb Proximal", "Right Thumb Intermediate", "Right Thumb Distal",
+            "Right Index Proximal", "Right Index Intermediate", "Right Index Distal",
+            "Right Middle Proximal", "Right Middle Intermediate", "Right Middle Distal",
+            "Right Ring Proximal", "Right Ring Intermediate", "Right Ring Distal",
+            "Right Little Proximal", "Right Little Intermediate", "Right Little Distal"
         };
 
         Avatar avatar;
 
-        /// <summary>The rig joints in a fixed order: pelvis, spine, chest, neck, head, left arm,
-        /// right arm, left leg, right leg, then two finger joints per hand.</summary>
+        /// <summary>The 51 rig joints in a fixed order: pelvis..right foot (0..16), 1.2.0 compatibility anchors FingersL, TipsL, FingersR, TipsR (17..20, unmapped with zero skin weights), 15 left finger joints (21..35) and 15 right finger joints (36..50).</summary>
         public Transform[] Joints => (Transform[])joint.Clone();
 
         static Quaternion BindRotation(int i) =>
@@ -39,6 +48,16 @@ namespace PapaNov.Humagen
                 joint[i].localPosition = BindOffset(i);
                 joint[i].localRotation = BindRotation(i);
                 joint[i].localScale = Vector3.one;
+            }
+            var renderers = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var renderer = renderers[i];
+                if (!renderer) continue;
+                var mesh = renderer.sharedMesh;
+                if (!mesh) continue;
+                for (int b = 0; b < mesh.blendShapeCount; b++)
+                    renderer.SetBlendShapeWeight(b, 0f);
             }
         }
 

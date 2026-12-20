@@ -120,13 +120,13 @@ namespace PapaNov.Humagen
                         p[i]=cut.vertices[k];int b=cut.weights[k].boneIndex0;
                         bool hand=b==7||b==10||b>=17;
                         limit[i]=hand?.0015f:.0042f;
+                        if(b>=17)locked[i]=true;
                         if(!hand){
                             float y=cut.rig.PatternY(p[i].y);
                             if(b>=11 && (y>.564f || y<.174f && cut.outfit.Has(Slot.Shoes)))locked[i]=true;
                             if(b>=11 && y<.174f)limit[i]=.0016f;
                         }
                     }
-                    GripKeys(cut,corners);
                     for(int j=0;j<end;j+=3){
                         int a=source[cut.triangles[j]],b=source[cut.triangles[j+1]],c=source[cut.triangles[j+2]];
                         if(a<0||b<0||c<0){
@@ -348,9 +348,11 @@ namespace PapaNov.Humagen
                 for(int j=0;j<cursor;j++)used[triangles[j]]=true;
                 for(int j=0;j<seam;j++)used[j]=true;
                 int write=0;
+                while(cloth.Count<body)cloth.Add(Vector4.zero);
                 for(int j=0;j<body;j++)if(used[j]){
                     vertices[write]=vertices[j];weights[write]=weights[j];colors[write]=colors[j];
                     regions[write]=regions[j];detail[write]=detail[j];anatomy[write]=anatomy[j];
+                    if(cloth.Count>=body)cloth[write]=cloth[j];
                     source[j]=write++;
                 }
                 int drop=body-write;

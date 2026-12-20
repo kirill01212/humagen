@@ -14,7 +14,7 @@ namespace PapaNov.Humagen
                 internal readonly Color32[] colour;
                 internal readonly int[] indices,hidden;
                 internal readonly BoneWeight[] bones;
-                internal readonly Vector4[] features,chart;
+                internal readonly Vector4[] features,chart,finger;
 
                 internal SkinBlock(Tailor t){
                     t.vertices.Capacity=t.weights.Capacity=t.colors.Capacity=t.regions.Capacity=42000;
@@ -24,6 +24,8 @@ namespace PapaNov.Humagen
                     indices=t.triangles.ToArray();bones=t.weights.ToArray();
                     hidden=new int[t.concealed.Count];t.concealed.CopyTo(hidden);
                     features=t.anatomy.ToArray();chart=t.detail.ToArray();
+                    while(t.cloth.Count<t.vertices.Count)t.cloth.Add(Vector4.zero);
+                    finger=t.cloth.ToArray();
                 }
             }
 
@@ -44,6 +46,8 @@ namespace PapaNov.Humagen
                 vertices.AddRange(block.positions);regions.AddRange(block.parts);
                 weights.AddRange(block.bones);colors.AddRange(block.colour);
                 detail.AddRange(block.chart);anatomy.AddRange(block.features);
+                while(cloth.Count<start)cloth.Add(Vector4.zero);
+                cloth.AddRange(block.finger);
                 foreach(int i in block.indices)triangles.Add(start+i);
                 foreach(int i in block.hidden)concealed.Add(start+i);
             }
@@ -56,6 +60,7 @@ namespace PapaNov.Humagen
             {
                 FinishRange(vertices.Count,0);
                 while(anatomy.Count<vertices.Count)anatomy.Add(Vector4.zero);
+                while(cloth.Count<vertices.Count)cloth.Add(Vector4.zero);
                 var sum=new Vector3[vertices.Count];
                 // Only the crease test uses the uncorrected surface. Copies
                 // retain the final shape and receive the same pose deltas.
@@ -82,6 +87,7 @@ namespace PapaNov.Humagen
                         triangles[j]=index;
                         vertices.Add(vertices[k]);regions.Add(regions[k]);colors.Add(colors[k]);
                         weights.Add(weights[k]);detail.Add(detail[k]);anatomy.Add(anatomy[k]);
+                        cloth.Add(cloth[k]);
                         twins.Add(new Vector2Int(index,k));
                         if(concealed.Contains(k))concealed.Add(index);
                     }

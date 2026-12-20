@@ -258,7 +258,7 @@ namespace PapaNov.Humagen
                 var m=this;
                 if(m.vertices.Count==0)return null;
                 var mesh=m.Finish(g==0?"Crew":"Vest");
-                if(UseAssetHead && g==0){m.Knuckles(mesh);m.ShoulderShapes(mesh);}
+                if(UseAssetHead && g==0){m.ShoulderShapes(mesh);}
                 m.SeatedShape(mesh);
                 if(UseAssetHead)m.ClothShapes(mesh,g);
                 if(m.seam>0){

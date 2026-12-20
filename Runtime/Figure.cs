@@ -12,9 +12,23 @@ namespace PapaNov.Humagen
             Pelvis, Spine, Chest, Neck, Head,
             ShoulderL, ElbowL, WristL, ShoulderR, ElbowR, WristR,
             HipL, KneeL, AnkleL, HipR, KneeR, AnkleR,
-            FingersL, TipsL, FingersR, TipsR, Count
+            FingersL, TipsL, FingersR, TipsR,
+            ThumbProximalL, ThumbIntermediateL, ThumbDistalL,
+            IndexProximalL, IndexIntermediateL, IndexDistalL,
+            MiddleProximalL, MiddleIntermediateL, MiddleDistalL,
+            RingProximalL, RingIntermediateL, RingDistalL,
+            LittleProximalL, LittleIntermediateL, LittleDistalL,
+            ThumbProximalR, ThumbIntermediateR, ThumbDistalR,
+            IndexProximalR, IndexIntermediateR, IndexDistalR,
+            MiddleProximalR, MiddleIntermediateR, MiddleDistalR,
+            RingProximalR, RingIntermediateR, RingDistalR,
+            LittleProximalR, LittleIntermediateR, LittleDistalR,
+            Count
         }
-        static readonly int[] Parent={-1,0,1,2,3,2,5,6,2,8,9,0,11,12,0,14,15,7,17,10,19};
+        static readonly int[] Parent={-1,0,1,2,3,2,5,6,2,8,9,0,11,12,0,14,15,
+            7,17,10,19,
+            7,21,22, 7,24,25, 7,27,28, 7,30,31, 7,33,34,
+            10,36,37, 10,39,40, 10,42,43, 10,45,46, 10,48,49};
         public BodyRig Rig { get; }
         const float Tau=2*Mathf.PI;
 

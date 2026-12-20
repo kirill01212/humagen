@@ -16,9 +16,11 @@ namespace PapaNov.Humagen
         readonly string[] profiles = { "F47", "M65", "M70", "F72" };
         static readonly string[] Views = { "Lineup", "Full body", "Portrait" };
         static readonly string[] Tabs = { "Body", "Face", "Outfit" };
+        static readonly string[] Hands = { "Relaxed", "Fist", "Grip", "Point" };
         readonly CharacterPreset[] models = new CharacterPreset[4];
         readonly CharacterHistory[] histories = new CharacterHistory[4];
         readonly Figure[] figures = new Figure[4];
+        readonly HandPosePreset[] handPose = new HandPosePreset[4];
         readonly float[] yaw = { -12, -4, 7, 14 };
         readonly float[] lift = new float[4];
         // History and JSON track the requested presets. The camera and
@@ -189,7 +191,11 @@ namespace PapaNov.Humagen
             AdvanceFit();
             if (lastWidth != Screen.width || lastHeight != Screen.height) Frame();
             foreach (var figure in figures)
-                if (figure.Root.gameObject.activeSelf) figure.AnimateFace(Time.deltaTime);
+                if (figure.Root.gameObject.activeSelf)
+                {
+                    figure.AnimateFace(Time.deltaTime);
+                    figure.AnimateHands(Time.deltaTime);
+                }
             Graphics.DrawMesh(screen, Matrix4x4.identity, backdrop, gameObject.layer, lens, 0, null,
                 UnityEngine.Rendering.ShadowCastingMode.Off, false);
         }
@@ -234,6 +240,8 @@ namespace PapaNov.Humagen
                     if (!fit.Step()) return;
                     var previous = figures[index];
                     figures[index] = fit.Take();
+                    figures[index].SetHandPose(HandSide.Left, handPose[index]);
+                    figures[index].SetHandPose(HandSide.Right, handPose[index]);
                     displayed[index] = models[index];
                     displayedLift[index] = lift[index];
                     Place(index);
@@ -506,6 +514,13 @@ namespace PapaNov.Humagen
             for (int i=0;i<3;i++)
                 if (Button(new Rect(pane-341+i*103,30,101,37),Views[i],(int)view==i,true))
                     Select(selected,(Framing)i,section);
+            for (int i=0;i<4;i++)
+                if (Button(new Rect(pane-341+i*77,74,75,32),Hands[i],(int)handPose[selected]==i,true))
+                {
+                    handPose[selected] = (HandPosePreset)i;
+                    figures[selected].TransitionHandPose(HandSide.Left, handPose[selected], .25f);
+                    figures[selected].TransitionHandPose(HandSide.Right, handPose[selected], .25f);
+                }
             float bottom = viewHeight - 70;
             for (int i=0;i<4;i++)
             {

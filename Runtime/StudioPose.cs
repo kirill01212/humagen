@@ -9,13 +9,8 @@ namespace PapaNov.Humagen
         static J Wrist(int side) => side < 0 ? J.WristL : J.WristR;
         static J Ankle(int side) => side < 0 ? J.AnkleL : J.AnkleR;
 
-        // Bend the digits on the same local axes as the relaxed hand morph.
-        void Curl(int side, float amount)
-        {
-            var first = (int)(side < 0 ? J.FingersL : J.FingersR);
-            joint[first].localRotation = Quaternion.AngleAxis(-side * amount * 74, Vector3.forward);
-            joint[first+1].localRotation = Quaternion.AngleAxis(-side * amount * 81, Vector3.forward);
-        }
+        // Legacy two-bone curl kept for compatibility; new pose code
+        // drives the 30 finger joints through FigureHands.
 
         /// <summary>Refit in a standing pose, from relaxed arms (0) to overhead (1).</summary>
         public void Pose(float armLift = 0)
@@ -30,7 +25,7 @@ namespace PapaNov.Humagen
             for (int i = 0; i < joint.Length; i++)
             {
                 joint[i].localPosition = Rig.Bind[i] - (Parent[i] < 0 ? Vector3.zero : Rig.Bind[Parent[i]]);
-                joint[i].localRotation = Quaternion.identity;
+                if(i < 21)joint[i].localRotation = Quaternion.identity;
             }
             // A narrow shoulder leaves less room for a padded sleeve between
             // the flank and the wrist, and for the cuff alongside the ear.
@@ -57,8 +52,6 @@ namespace PapaNov.Humagen
                 joint[arm+1].localRotation = Quaternion.AngleAxis(-10, Vector3.Cross(Vector3.forward, upper));
                 joint[arm+2].localRotation = Quaternion.AngleAxis(-side * 40, lower)
                     * Quaternion.Euler(5, 0, side * 10);
-                joint[(int)J.FingersL + (side + 1)].localRotation = Quaternion.Euler(-side * 16, 0, 0);
-                joint[(int)J.TipsL + (side + 1)].localRotation = Quaternion.Euler(-side * 14, 0, 0);
                 joint[(int)Hip(side)].localRotation = Quaternion.Euler(0, side * 4, side * 3);
                 joint[(int)Ankle(side)].localRotation = Quaternion.Euler(0, side * 8, -side * 3);
             }

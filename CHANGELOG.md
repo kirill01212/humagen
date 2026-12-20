@@ -4,6 +4,19 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-20
+
+### Added
+- **Anatomical hands and fingers:** reshaped fingers with distinct phalanges, natural taper toward the tips, joint creases and fingernails across `Scene` and `Portrait` profiles.
+- **Full Humanoid finger rig (51 joints / 47 Humanoid bones):** added 30 articulated finger bones (15 per hand: thumb, index, middle, ring and little proximal/intermediate/distal) at joint indices 21–50, bringing the total to 51 joints while preserving full 1.2.0 compatibility for joints 0–20 (including legacy unmapped anchors `FingersL`, `TipsL`, `FingersR`, `TipsR` at 17–20 with zero skin weights).
+- **Procedural hand gesture API (`FigureHands`):** per-hand `Relaxed`, `Fist`, `Grip` and `Point` presets (`SetHandPose`, `TransitionHandPose`, `GetHandPose`), preset blending, per-finger overrides (`SetFingerCurl`, `SetFingerPose`, `ClearFingerOverride`, `ResetHandPose`, `ResetHands`), optional `HandIdleMotion`, and zero-allocation per-frame updates (`AnimateHands`) without refitting the figure or garments.
+- **Humanoid finger clip retargeting:** standard Mecanim Humanoid animation clips with finger curves now drive all 30 finger bones directly on live `Figure`, exported prefabs and reimported binary FBX models.
+- **Demo Studio hand gesture switcher:** added `Relaxed` / `Fist` / `Grip` / `Point` buttons to `CharacterStudio`.
+- **Tests:** `HandTests` (EditMode) and `HumanoidTests` finger retargeting / legacy joint compatibility checks (156 EditMode tests in the UPM package; 166 EditMode and 12 Authoring tests in the integration project).
+
+### Fixed
+- **Fixed hand skin tone and wrist seam:** restored hand skin tint balance and removed micro-specks/dotted artifacts at the wrist and forearm shader transition in both Built-in and URP.
+
 ## [1.2.0] - 2026-12-19
 
 ### Changed

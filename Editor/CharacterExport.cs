@@ -31,7 +31,18 @@ namespace PapaNov.Humagen.Editor
         public static readonly string[] JointNames =
         {
             "Pelvis", "Spine", "Chest", "Neck", "Head", "ShoulderL", "ElbowL", "WristL", "ShoulderR", "ElbowR", "WristR",
-            "HipL", "KneeL", "AnkleL", "HipR", "KneeR", "AnkleR", "FingersL", "TipsL", "FingersR", "TipsR"
+            "HipL", "KneeL", "AnkleL", "HipR", "KneeR", "AnkleR",
+            "FingersL", "TipsL", "FingersR", "TipsR",
+            "ThumbProximalL", "ThumbIntermediateL", "ThumbDistalL",
+            "IndexProximalL", "IndexIntermediateL", "IndexDistalL",
+            "MiddleProximalL", "MiddleIntermediateL", "MiddleDistalL",
+            "RingProximalL", "RingIntermediateL", "RingDistalL",
+            "LittleProximalL", "LittleIntermediateL", "LittleDistalL",
+            "ThumbProximalR", "ThumbIntermediateR", "ThumbDistalR",
+            "IndexProximalR", "IndexIntermediateR", "IndexDistalR",
+            "MiddleProximalR", "MiddleIntermediateR", "MiddleDistalR",
+            "RingProximalR", "RingIntermediateR", "RingDistalR",
+            "LittleProximalR", "LittleIntermediateR", "LittleDistalR"
         };
 
         static T WithFigure<T>(CharacterPreset preset, float armLift, Func<Figure, T> body)

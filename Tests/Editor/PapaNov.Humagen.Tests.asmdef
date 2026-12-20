@@ -6,5 +6,12 @@
   "overrideReferences": true,
   "precompiledReferences": ["nunit.framework.dll"],
   "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.animation",
+      "expression": "1.0.0",
+      "define": "HUMAGEN_ANIMATION"
+    }
+  ],
   "autoReferenced": false
 }

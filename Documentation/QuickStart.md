@@ -21,16 +21,34 @@ Install the kit into Unity **6000.3.29f1** or a later 6000.x release in one of t
 
 ## Animate with Mecanim
 
-Every generated character has a Unity Humanoid rig. `figure.AddAnimator(controller)` adds an Animator with an Avatar built for that body, so standard Humanoid clips play on any character.
+Every generated character has a Unity Humanoid rig. `figure.AddAnimator(controller)` adds an Animator with an Avatar built for that body, so standard Humanoid clips play on any character. The rig has 51 joints: 0..20 fully compatible with 1.2.0 (including non-animatable anchors FingersL/TipsL/FingersR/TipsR at 17..20), and the 30 finger joints (21..50) together with the 17 base joints form all 47 Humanoid bones.
 
 ```csharp
 var figure = preset.Create(transform);
 var animator = figure.AddAnimator(myController);
 ```
 
-The mapping covers Hips, Spine, Chest, Neck, Head and, on each side, the upper arm, forearm, hand, thigh, shin and foot. Clavicles, fingers, toes, eyes and jaw are not mapped. Mecanim adds shoulder motion to the upper arm and ignores finger curves. The meshes are bound in a T-pose. `figure.ApplyBindPose()` shows it and `figure.DescribeHuman()` returns the mapping. The figure owns its Avatar and destroys it in `Dispose`. A refit from the window or studio creates a new figure, so call `AddAnimator` again on the replacement.
+The mapping covers all 47 Humanoid bones: Hips, Spine, Chest, Neck, Head and, on each side, the upper arm, forearm, hand, thigh, shin, foot and 15 finger bones (thumb, index, middle, ring and little proximal/intermediate/distal). Clavicles, toes, eyes and jaw are not mapped. Mecanim adds shoulder motion to the upper arm and finger curves from standard Humanoid clips drive the fingers directly. The meshes are bound in a T-pose. `figure.ApplyBindPose()` shows it and `figure.DescribeHuman()` returns the mapping. The figure owns its Avatar and destroys it in `Dispose`. A refit from the window or studio creates a new figure, so call `AddAnimator` again on the replacement.
 
 Garment fitting runs in `figure.Pose(armLift)`. During animation, clothing and hair follow the skeleton through skinning only. Deep knee bends and large combined neck turns show the usual creases of linear skinning. Check your own clips at their extreme frames.
+
+## Animate hands and fingers
+
+The procedural API drives the 30 finger joints without refitting the figure or the garments (zero garbage per pose step). The rig has 51 joints: 0..20 fully compatible with 1.2.0 (including non-animatable anchors FingersL/TipsL/FingersR/TipsR at 17..20), and the 30 finger joints (21..50) together with the 17 base joints form all 47 Humanoid bones.
+
+```csharp
+using PapaNov.Humagen;
+
+var figure = preset.Create(transform);
+figure.SetHandPose(HandSide.Left, HandPosePreset.Fist);
+figure.TransitionHandPose(HandSide.Right, HandPosePreset.Point, 0.4f);
+figure.SetFingerCurl(HandSide.Left, FingerId.Index, 0.8f); // override one finger
+figure.AnimateHands(Time.deltaTime); // advance transitions (call every frame)
+```
+
+Four presets per hand: `Relaxed` (natural rest cascade, default at `Create`), `Fist` (thumb outside over the curled fingers), `Grip` (32 mm cylinder cradled in the palm) and `Point` (index extended, other fingers folded, thumb pressed aside). Use `SetHandPose(side, from, to, t)` to blend two presets, `SetFingerPose` or `SetFingerCurl` for exact per-finger overrides, `ClearFingerOverride(side, finger)` / `ClearFingerOverrides(side)` / `ResetHandPose(side)` / `ResetHands()` to return to rest, and `HandIdleMotion` for a gentle idle sway. `GetHandPose(side)` returns the current base preset.
+
+Precedence: `Pose()` preserves the current hand pose, it never flattens the fingers. `SetHandPose` sets the base pose immediately; per-finger overrides win over the base pose until cleared or reset. `Animator` drives all 47 bones directly, including the 30 finger joints, without double bending; call `AnimateHands` after the Animator evaluation if you need a procedural correction on top of a clip.
 
 ## Export a prefab or FBX
 
@@ -47,7 +65,7 @@ In editor scripts, call `CharacterExport.ExportPrefab(preset, "Assets/Characters
 1. Start with the settings above. On Linux, check the native runtime requirements below.
 2. Open the studio scene and press Play. With the `.unitypackage` it is `Assets/PapaNov/Humagen/Demo/Studio.unity`. With a git URL install, first select **Humagen** in the Package Manager and import the **Demo Studio** sample from its **Samples** tab. The scene is then in `Assets/Samples/Humagen/<version>/Demo Studio/Studio.unity`. The studio generates its four models on startup. Allow a few seconds for the initial fit. A landscape Game view at 1600 × 900 works well.
 3. Select F47, M65, M70 or F72 at the bottom. The labels identify the original presets. The measurements in the editor reflect your current changes.
-4. Select **Full body** to inspect the silhouette or **Portrait** for the face. Use **Rotation** to check the profile and back. In **Lineup**, return the arms to rest for a clear comparison.
+4. Select **Full body** to inspect the silhouette or **Portrait** for the face. Use **Rotation** to check the profile and back. Use the hand gesture buttons (**Relaxed**, **Fist**, **Grip**, **Point**) to pose the selected character's hands. In **Lineup**, return the arms to rest for a clear comparison.
 5. In **Body**, try height and body mass index. The editor derives mass from both values. **Body blend** interpolates between the two bases. Drag a slider and release it to rebuild the selected figure. Larger outfits can take several seconds to refit. Both the window and the studio keep the previous figure visible while a replacement is prepared. Multiple edits to the same slot are coalesced.
 6. In **Face**, change age, jaw width, cheekbones, nose width, eye spacing or lip volume. In **Outfit**, select a set, then try **Arm lift**. The **Base** option shows the character in underwear only.
 7. **Undo** and **Redo** affect model edits, including **Random**. **Copy JSON** copies a preset to the clipboard. Save it in a text file to keep it after Play mode. Copy the text back and choose **Paste JSON** to restore the character. Camera framing, rotation and pose are session controls.

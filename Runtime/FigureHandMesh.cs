@@ -9,11 +9,11 @@ namespace PapaNov.Humagen
             void HandPanels()
             {
                 var source=BodyHuman.Data;
-                int first=vertices.Count;
                 var map=new int[source.uv.Length];
                 var surface=field.Surface;
                 FinishRange(vertices.Count,0);
                 while(anatomy.Count<vertices.Count)anatomy.Add(Vector4.zero);
+                while(cloth.Count<vertices.Count)cloth.Add(Vector4.zero);
                 int Corner(int c)
                 {
                     int u=source.corners[c];
@@ -24,7 +24,8 @@ namespace PapaNov.Humagen
                     vertices.Add(v.p);regions.Add(Resolved);colors.Add(Skin);
                     weights.Add(v.weight);
                     float mask=Smooth(.88f,.83f,pt.y);
-                    anatomy.Add(new Vector4(pt.x,pt.y,pt.z,mask));
+                    anatomy.Add(new Vector4(pt.x,pt.y,pt.z,Mathf.Max(.001f,mask)));
+                    cloth.Add(HandRigData.GetFingerCoords(source.quads[c]));
                     if(outfit.Hidden(v.part,BodyField.T(v.part,pt.y)))concealed.Add(index);
                     Vector2 uv=source.uv[u];
                     detail.Add(new Vector4(uv.x,uv.y,5,mask));
@@ -43,13 +44,6 @@ namespace PapaNov.Humagen
                     triangles.Add(a);triangles.Add(c);triangles.Add(d);
                 }
                 SmoothGroups();
-                // Keep the original nail creases and the same set of UV twins.
-                for(int i=first;i<vertices.Count;i++){
-                    if(detail[i].z!=5 || anatomy[i].y>=.855f)continue;
-                    var point=vertices[i];
-                    point+=FreeHandOffset(anatomy[i],point);
-                    vertices[i]=point;
-                }
             }
         }
     }

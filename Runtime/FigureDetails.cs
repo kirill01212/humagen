@@ -80,7 +80,7 @@ namespace PapaNov.Humagen
                 for(int s=-1;s<=1;s+=2)
                 {
                     var shoulder=joint[(int)Shoulder(s)];
-                    var tips=joint[(int)(s<0?J.TipsL:J.TipsR)];
+                    var tips=joint[(int)(s<0?J.MiddleDistalL:J.MiddleDistalR)];
                     var wrist=joint[(int)Wrist(s)];
                     var thigh=joint[(int)Hip(s)];
                     float shoulderY=belt.InverseTransformPoint(shoulder.position).y;

@@ -106,7 +106,7 @@ namespace PapaNov.Humagen
                 case Region.ArmL:case Region.ArmR:
                     int a=part==Region.ArmL?5:8;
                     if(y<.814f && q.z<.044f){
-                        int finger=a==5?17:19;
+                        int finger=a==5?24:39;
                         return y>.775f?Pair(a+2,finger,Smooth(.813f,.786f,y)):
                             Pair(finger,finger+1,Smooth(.775f,.748f,y));
                     }
@@ -147,6 +147,7 @@ namespace PapaNov.Humagen
         int Add(Region part,Vector3 q,int source=-1)
         {
             var v=new Node{pattern=q,part=part,p=rig.Map(part,q),weight=Binding(part,q),source=source};
+            if(source>=0 && HandRigData.TryGetWeight(source,out var hw))v.weight=hw;
             if(part==Region.ArmL || part==Region.ArmR)v.p=rig.Spread(part,v.p);
             int k=nodes.Count;nodes.Add(v);
             if(source>=0)lookup[source]=k;
@@ -581,46 +582,50 @@ namespace PapaNov.Humagen
         void PalmVolume(int index)
         {
             var v=nodes[index];var q=v.pattern;
-            float s=Mathf.Sign(q.x);
-            float x=Mathf.Abs(q.x),y=q.y,z=q.z;
-            float palm=Smooth(.945f,.846f,y);
-            float soft=Mathf.Clamp01(.44f+.38f*fat-.39f*muscle);
-            float bone=1-.66f*soft;
-            float wrist=Smooth(.947f,.889f,y)*Smooth(.831f,.875f,y);
-            float breadth=1+palm*(.056f+.184f*(d.Frame-.5f)+.08f*soft-.148f*d.Sex);
-            float depth=1+palm*(.12f+.16f*soft-.12f*d.Sex+.116f*muscle);
-            float taper=wrist*(.039f+.122f*soft+.15f*(d.ArmGirth-1));
-            float centre=Mathf.Lerp(.209f,.201f,Smooth(.87f,.79f,y));
-            float back=Smooth(.197f,.212f,x);
-            // Dorsal metacarpal heads and the cords converging on the wrist.
-            float ridge=0;
-            for(int j=0;j<4;j++){
-                float axis=j==0?.029f:j==1?.005f:j==2?-.015f:-.03f;
-                float baseY=j==3?.803f:.792f;
-                float span=Smooth(baseY-.007f,.876f,y);
-                float across=z-Mathf.Lerp(axis,axis*.55f-.003f,span);
-                ridge+=Bell(across,.007f)*(.0035f*Bell(y-baseY,.009f)+.0016f*Bell(y-.829f,.034f));
+            int src=v.source;
+            int finger=0,side=0;Vector4 fc=Vector4.zero;
+            bool has=src>=0 && HandRigData.TryGetFinger(src,out finger,out side,out fc);
+            Vector3 shaped;
+            if(!has || finger==0)
+            {
+                shaped=HandRigData.ShapePalm(d,q);
             }
-            // The thumb rotates into opposition about the first metacarpal.
-            // Preserve the commissure instead of stretching the whole palm.
-            float thumb=Smooth(.197f,.179f,x)*Smooth(.029f,.047f,z)*Smooth(.855f,.804f,y);
-            float oppose=Mathf.Clamp01(.37f+.42f*d.Sex+.69f*(.5f-d.Frame)-.38f*(soft-.44f));
-            float distal=Smooth(.796f,.741f,y);
-            float draw=distal*(.237f+.122f*(.5f-d.Frame)+.097f*d.Sex-.07f*soft);
-            float tip=z>.018f?.727f:z>-.011f?.718f:z>-.033f?.729f:.760f;
-            float axisZ=z>.018f?.033f:z>-.011f?.001f:z>-.033f?-.025f:-.039f;
-            float cap=Smooth(tip+.009f,tip,y);
-            float cup=Smooth(.791f,tip,y)*(1-Smooth(.037f,.047f,z));
-            float arch=Smooth(.029f,-.041f,z);
-            float thenar=Bell(y-.834f,.027f)*Bell(z-.019f,.021f);
-            float heel=Bell(y-.84f,.037f)*Bell(z+.021f,.023f);
-            float pad=(1-back)*(.0042f*thenar+.0036f*heel)*(1+.35f*soft);
-            float round=Bell(z-axisZ,.006f)*Bell(x-.199f,.0063f);
-            q.x=s*(centre+(x-centre)*(depth+taper)+bone*back*ridge-pad
-                -cup*cup*(.0036f+.0077f*arch+.003f*d.Sex)-thumb*.007f*oppose);
-            q.y-=cap*(.0008f+.0029f*round)+thumb*.011f*oppose;
-            q.z=z*(breadth+taper)+(.003f-z)*draw+(axisZ-z)*.16f*cap-thumb*(.002f+.014f*oppose);
-            v.p=rig.Spread(v.part,rig.Map(v.part,q));
+            else
+            {
+                float s=fc.x,dD=fc.z,fM=fc.w;
+                HandRigData.GetFingerSkeleton(side,finger,d.Sex,out var mcp,out var pip,out var dip,out var tip,out var dorsal,out var lateral);
+                // Palm delta of this finger's MCP basis, applied as a
+                // translation so the finger grows out of the palm solidly.
+                Vector3 mcpShaped=HandRigData.ShapePalm(d,mcp);
+                float lengthScale=HandRigData.FingerLengthScale(d,finger);
+                Vector3 centreRaw=HandRigData.CenterOnAxis(mcp,pip,dip,tip,Mathf.Clamp01(s));
+                Vector3 centreLen=mcpShaped+(centreRaw-mcp)*lengthScale;
+                if(finger==5)centreLen.z+=.0035f*Smooth(.35f,1f,Mathf.Clamp01(s));
+                Vector3 off=q-centreRaw;
+                float latOff=Vector3.Dot(off,lateral);
+                float dorOff=Vector3.Dot(off,dorsal);
+                float axialOff=Vector3.Dot(off,(tip-mcp).normalized);
+                float soft=HandRigData.Softness(d);
+                float slim=Mathf.Lerp(.97f,.91f,d.Sex)+.08f*(soft-.44f)+.06f*(d.Frame-.5f);
+                float sc=Mathf.Clamp01(s);
+                float taperW=Mathf.Lerp(1f,.88f,Smooth(.15f,.92f,sc));
+                float depthT=finger==1?Mathf.Lerp(.98f,.94f,Smooth(.10f,.92f,sc)):Mathf.Lerp(.96f,.91f,Smooth(.10f,.92f,sc));
+                float bump=.038f*HandRigData.Bell(sc-.40f,.055f)+.024f*HandRigData.Bell(sc-.72f,.045f)
+                    -.030f*HandRigData.Bell(sc-.21f,.05f)-.022f*HandRigData.Bell(sc-.56f,.05f);
+                float fade=Smooth(.02f,.14f,s)*fM;
+                float wScale=1f+(slim*taperW*(1f+bump)-1f)*fade;
+                float dScale=1f+(slim*depthT*(1f+bump)-1f)*fade;
+                Vector3 offScaled=lateral*(latOff*wScale)+dorsal*(dorOff*dScale)+((tip-mcp).normalized)*axialOff;
+                // Nail plateau and palmar pad on the distal phalanx.
+                float dorsalPos=Mathf.Max(0f,dD);
+                float palmPos=Mathf.Max(0f,-dD);
+                Vector3 nail=dorsal*(-.00030f*dorsalPos*Smooth(.76f,.86f,sc)*(1f-Smooth(.93f,.98f,sc)));
+                Vector3 padV=dorsal*(-.00095f*palmPos*HandRigData.Bell(sc-.89f,.085f));
+                Vector3 palmPt=HandRigData.ShapePalm(d,q);
+                Vector3 fingerPt=centreLen+offScaled+nail+padV;
+                shaped=Vector3.Lerp(palmPt,fingerPt,Smooth(0f,.16f,s)*fM);
+            }
+            v.p=rig.Spread(v.part,rig.Map(v.part,shaped));
             nodes[index]=v;
         }
 

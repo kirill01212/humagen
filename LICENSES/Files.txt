@@ -98,6 +98,7 @@ Runtime/FigureElbow.cs	Project	Project
 Runtime/FigureGrip.cs	Project	Project
 Runtime/FigureGroom.cs	Project	Project
 Runtime/FigureHandMesh.cs	Project	Project
+Runtime/FigureHands.cs	Project	Project
 Runtime/FigureHeadJoin.cs	Project	Project
 Runtime/FigureHeadMesh.cs	Project	Project
 Runtime/FigureHuman.cs	Project	Project
@@ -113,6 +114,7 @@ Runtime/FigureTrims.cs	Project	Project
 Runtime/FigureVests.cs	Project	Project
 Runtime/FigureWetsuit.cs	Project	Project
 Runtime/FigureWoodland.cs	Project	Project
+Runtime/HandRigData.cs	Project	Project
 Runtime/Resources/Humagen/BodyDermalSurface.png	MakeHuman	CC0-1.0 inputs + project processing
 Runtime/Resources/Humagen/BodyDermis.cginc	Project	Project
 Runtime/Resources/Humagen/BodyDermis0.png	MakeHuman	CC0-1.0 inputs + project processing
@@ -141,6 +143,7 @@ Runtime/Resources/Humagen/FigureVests.cginc	Project	Project
 Runtime/Resources/Humagen/FigureWoodland.cginc	Project	Project
 Runtime/Resources/Humagen/Grip.bytes	MakeHuman	CC0-1.0 inputs + project processing
 Runtime/Resources/Humagen/HairLocks.png	Project	Project
+Runtime/Resources/Humagen/HandRig.bytes	MakeHuman	CC0-1.0 inputs + project processing
 Runtime/Resources/Humagen/Human.bytes	MakeHuman	CC0-1.0 inputs + project processing
 Runtime/Resources/Humagen/Pattern.bytes	MakeHuman	CC0-1.0 inputs + project processing
 Runtime/Resources/Humagen/Physique.bytes	MakeHuman	CC0-1.0 inputs + project processing
@@ -160,6 +163,7 @@ Tests/Editor/BaseTests.cs	Project	Project
 Tests/Editor/FaceTests.cs	Project	Project
 Tests/Editor/FittingTests.cs	Project	Project
 Tests/Editor/HairCardsTests.cs	Project	Project
+Tests/Editor/HandTests.cs	Project	Project
 Tests/Editor/LightenTests.cs	Project	Project
 Tests/Editor/PapaNov.Humagen.Tests.asmdef	Project	Project
 Tests/Editor/PresetTests.cs	Project	Project

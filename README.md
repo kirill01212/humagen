@@ -24,6 +24,7 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 - **Clothing that fits.** Procedural garment patterns are cut and relaxed on each body: everyday wear, field uniform with plate carrier, thermal base layer, wetsuit, life vest and more. Layers are fitted against the body and each other to avoid clipping; the fit follows the arm pose.
 - **Edit Mode window.** *Window > Humagen*: edit body, face and outfit, undo/redo, random characters, save and load JSON presets.
 - **Unity Humanoid.** Every character gets a Humanoid Avatar, so standard Mecanim clips play on it.
+- **Articulated hands and fingers.** Anatomical phalanges, joint creases and fingernails, all 47 Humanoid bones including the 30 finger bones, and a procedural hand gesture API (`Relaxed` / `Fist` / `Grip` / `Point`).
 - **Export.** Prefab with all generated meshes and materials, or FBX through Unity's FBX Exporter. Prefabs compress meshes and make them non-readable by default to save memory; `CharacterExport.ExportPrefab(preset, path, keepMeshesReadable: true)` or **Export > Prefab (readable meshes)…** keeps them readable. `ExportFbx` writes a binary FBX file.
 - **Demo studio.** A Play mode scene with four editable characters, camera framings and drag-to-rotate. The same scene is the browser demo.
 - **Render pipelines.** Built-in and Universal (URP 17.3). Characters follow scene lights, shadows, light probes and reflection probes.
@@ -55,13 +56,13 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 2. Click **+ > Install package from git URL...**
 3. Enter `https://github.com/kirill01212/humagen.git` and click **Install**.
 
-To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.2.0`. Or add the line to `Packages/manifest.json`:
+To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.3.0`. Or add the line to `Packages/manifest.json`:
 
 ```json
-"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.2.0"
+"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.3.0"
 ```
 
-The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.2.0/Demo Studio/Studio.unity`.
+The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.3.0/Demo Studio/Studio.unity`.
 
 ### Option B: .unitypackage
 
@@ -99,6 +100,14 @@ public class ExampleAvatar : MonoBehaviour
 }
 ```
 
+Pose the hands with the gesture presets, then advance the transitions every frame:
+
+```csharp
+figure.SetHandPose(HandSide.Left, HandPosePreset.Fist);
+figure.TransitionHandPose(HandSide.Right, HandPosePreset.Point, 0.3f);
+figure.AnimateHands(Time.deltaTime);
+```
+
 If your scripts use assembly definitions, reference `PapaNov.Humagen`. The full guide covers presets, wardrobe IDs, staged fitting, Humanoid animation, export and lighting: [Documentation/QuickStart.md](Documentation/QuickStart.md).
 
 ## API overview
@@ -113,7 +122,8 @@ Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `Papa
 | `preset.Create(parent)`, `preset.CreatePosed(armLift, parent)` | Build a `Figure` synchronously. |
 | `preset.BeginFit(armLift, parent)` → `CharacterFit` | Staged fitting: call `Step()` once per frame until it returns true, then `Take()`; `Dispose()` cancels. |
 | `preset.TryUpdateFace(figure, previous)` | Apply a face-only edit to an existing figure; `false` means create a replacement instead. |
-| `Figure` | The generated character: `Root`, `Joints`, `Pose(armLift)`, `AnimateFace(seconds)`, `SetFace(spec)`, `CurrentFace`, `AddAnimator(controller)`, `Dispose()`. |
+| `Figure` | The generated character: `Root`, `Joints`, `Pose(armLift)`, `AnimateFace(seconds)`, `SetFace(spec)`, `CurrentFace`, `AddAnimator(controller)`, `SetHandPose`, `TransitionHandPose`, `SetFingerCurl`, `AnimateHands`, `Dispose()`. |
+| `HandSide`, `FingerId`, `HandPosePreset`, `FingerPose` | Hand gesture types: the hand side, the finger, the `Relaxed` / `Fist` / `Grip` / `Point` gesture presets and an exact per-finger joint pose. |
 | `Build` | Body: `Height`, `Mass`, `Muscle`, `Frame`, `Sex` (body blend), `Face`, `Delta[Measure.X]`; `Build.Random(seed, sexBias)`. |
 | `FaceSpec` | Face controls, `hair` (`HairStyle`), `beard` (`BeardStyle`), skin, hair and iris colours; `FaceSpec.Generate(FaceSpec.Version, seed)`. |
 | `Wardrobe` | `Items` (every garment with slot and layer), `Dress(figure, ids)`, `DressExact(figure, ids)`. |
@@ -179,7 +189,7 @@ Exported characters are covered by the same license as the kit. They are free in
 
 ## Running the tests
 
-The package ships 150 EditMode test cases (presets, fitting of every garment, faces, hair cards, compressed textures, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
+The package ships 156 EditMode test cases (presets, fitting of every garment, faces, hair cards, hands and fingers, compressed textures, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
 
 ```json
 {
@@ -198,7 +208,7 @@ Then open **Window > General > Test Runner** and run **EditMode**.
 - Desktop testing was done on Linux x86-64. The Windows and macOS native solvers are built and checked by symbol and digest, but the kit has not been run in Unity on those systems yet, and their rebuild from `Native~` has not been repeated outside the original toolchain setup.
 - WebGL has no background threads: fitting runs on the main thread, so the page pauses briefly during a refit. Copy/Paste JSON in the browser uses an in-page buffer. Mobile browsers were only tested by emulation; the demo needs a large download and a lot of memory.
 - URP: no additional-light shadows, light cookies, light layers, probe blending or box projection on characters. Deferred rendering was not tested.
-- Clothing follows the skeleton through linear skinning during animation; deep knee bends and large neck turns show the usual skinning creases. Clavicles, fingers, toes, eyes and jaw are not part of the Humanoid mapping.
+- Clothing follows the skeleton through linear skinning during animation; deep knee bends and large neck turns show the usual skinning creases. Clavicles, toes, eyes and jaw are not part of the Humanoid mapping.
 - FBX export stores geometry, skeleton, vertex colours and material slots; the kit's own shading needs the prefab export.
 - Exported prefabs are about 10–21 MB (Scene detail) or 12–26 MB (Portrait).
 
@@ -220,7 +230,7 @@ Yes. `CharacterPreset.Random(seed)` returns a repeatable random character with b
 Yes. It supports the Built-in Render Pipeline and URP 17.3 with the same materials. A few URP lighting features are not applied to characters; see [Limitations](#limitations).
 
 **Can the characters play Mecanim (Humanoid) animations?**
-Yes. `figure.AddAnimator(controller)` adds a Humanoid Avatar built for that body. Exported prefabs include it too. Fingers, toes, eyes and jaw are not mapped.
+Yes. `figure.AddAnimator(controller)` adds a Humanoid Avatar built for that body. Exported prefabs include it too. Clavicles, toes, eyes and jaw are not mapped.
 
 **Is this MakeHuman in Unity?**
 Humagen uses body and face data converted from MakeHuman CC0 assets, but it is a separate generator written for Unity. You do not need MakeHuman installed, and it does not import MakeHuman files. The clothing, fitting and face solver are Humagen's own code.

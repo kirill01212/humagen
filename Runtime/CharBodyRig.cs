@@ -23,10 +23,19 @@ namespace PapaNov.Humagen
             new Vector3(.195f,1.44f,-.01f),new Vector3(.205f,1.14f,-.02f),new Vector3(.21f,.88f,0),
             new Vector3(-.092f,.92f,0),new Vector3(-.095f,.50f,.01f),new Vector3(-.095f,.085f,-.01f),
             new Vector3(.092f,.92f,0),new Vector3(.095f,.50f,.01f),new Vector3(.095f,.085f,-.01f),
-            new Vector3(-.21f,.797f,0),new Vector3(-.21f,.757f,0),
-            new Vector3(.21f,.797f,0),new Vector3(.21f,.757f,0)};
+            new Vector3(-.21f,.797f,0),new Vector3(-.21f,.757f,0),new Vector3(.21f,.797f,0),new Vector3(.21f,.757f,0),
+            new Vector3(-.2003f,.8594f,.0193f),new Vector3(-.1863f,.8369f,.0373f),new Vector3(-.1691f,.8099f,.0554f),
+            new Vector3(-.2006f,.7886f,.0289f),new Vector3(-.2028f,.7668f,.0308f),new Vector3(-.2022f,.7484f,.0327f),
+            new Vector3(-.2020f,.7916f,.0064f),new Vector3(-.2057f,.7609f,.0042f),new Vector3(-.2054f,.7390f,.0024f),
+            new Vector3(-.2030f,.7967f,-.0110f),new Vector3(-.2048f,.7709f,-.0153f),new Vector3(-.2049f,.7508f,-.0209f),
+            new Vector3(-.2007f,.8056f,-.0269f),new Vector3(-.1969f,.7870f,-.0301f),new Vector3(-.1941f,.7766f,-.0353f),
+            new Vector3(.2003f,.8594f,.0193f),new Vector3(.1863f,.8369f,.0373f),new Vector3(.1691f,.8099f,.0554f),
+            new Vector3(.2006f,.7886f,.0289f),new Vector3(.2028f,.7668f,.0308f),new Vector3(.2022f,.7484f,.0327f),
+            new Vector3(.2020f,.7916f,.0064f),new Vector3(.2057f,.7609f,.0042f),new Vector3(.2054f,.7390f,.0024f),
+            new Vector3(.2030f,.7967f,-.0110f),new Vector3(.2048f,.7709f,-.0153f),new Vector3(.2049f,.7508f,-.0209f),
+            new Vector3(.2007f,.8056f,-.0269f),new Vector3(.1969f,.7870f,-.0301f),new Vector3(.1941f,.7766f,-.0353f)};
 
-        internal static int ArmSide(int i)=>i>=5 && i<=7 || i==17 || i==18?-1:i>=8 && i<=10 || i>=19?1:0;
+        internal static int ArmSide(int i)=>(i>=5&&i<=7||i==17||i==18||i>=21&&i<=35)?-1:(i>=8&&i<=10||i==19||i==20||i>=36&&i<=50)?1:0;
         internal Vector3 Spread(Region part,Vector3 p)
         {
             int s=part==Region.ArmL?-1:1;
@@ -88,14 +97,24 @@ namespace PapaNov.Humagen
             Inverse=new Matrix4x4[Bind.Length];
             for(int i=0;i<Bind.Length;i++)
             {
-                var part=i==4?Region.Head:i<=3?Region.Trunk:i<=7||i==17||i==18?Region.ArmL:
-                    i<=10||i>=19?Region.ArmR:i==13?Region.FootL:i==16?Region.FootR:i<13?Region.LegL:Region.LegR;
+                if(i<21){
+                var part=i==4?Region.Head:i<=3?Region.Trunk:(i<=7||i==17||i==18)?Region.ArmL:(i<=10||i==19||i==20)?Region.ArmR:i==13?Region.FootL:i==16?Region.FootR:i<13?Region.LegL:Region.LegR;
                 Bind[i]=Map(part,Pattern[i]);
                 Inverse[i]=Matrix4x4.Translate(-Bind[i]);
                 int side=ArmSide(i);
                 if(side!=0 && Figure.UseAssetHead){
                     var pivot=Bind[side<0?5:8];
                     Inverse[i]*=Matrix4x4.Translate(pivot)*Matrix4x4.Rotate(Quaternion.Euler(0,0,-90*side))*Matrix4x4.Translate(-pivot);
+                }
+                continue;
+                }
+                var fpart=i<36?Region.ArmL:Region.ArmR;
+                Bind[i]=Map(fpart,HandRigData.ShapeJointPattern(dims,i));
+                Inverse[i]=Matrix4x4.Translate(-Bind[i]);
+                int fside=ArmSide(i);
+                if(fside!=0 && Figure.UseAssetHead){
+                    var pivot=Bind[fside<0?5:8];
+                    Inverse[i]*=Matrix4x4.Translate(pivot)*Matrix4x4.Rotate(Quaternion.Euler(0,0,-90*fside))*Matrix4x4.Translate(-pivot);
                 }
             }
         }
