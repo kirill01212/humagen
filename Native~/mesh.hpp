@@ -18,6 +18,10 @@ struct Tailor {
         float undercoat;
     };
     vector<SkinSample> skin;
+    // Lateral movement of each node caused by a positive foreheadWidth.
+    // Empty otherwise. The hair roots stay on the neutral surface, so the
+    // painted undercoat subtracts it to end at the same margin.
+    vector<float> foreheadShift;
     vector<Attr> detail, anatomy;
     Vec centres[2];
     float depth[2];

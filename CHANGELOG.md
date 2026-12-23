@@ -26,7 +26,6 @@ All notable changes to this package are documented here. The format follows
 
 ### Known limitations
 - Extreme combinations of the forehead, temple and face shape controls can still leave a hollow of about 1.5 mm at the side of the upper forehead.
-- High positive `foreheadWidth` values leave visible streaks in the skin at the temple hairline: faint from about +0.5, clear at +1.
 - On some heads single locks touch or pass through the ear, most visibly with `Ponytail`. This was already the case in 1.3.0.
 
 ## [1.3.0] - 2026-12-20

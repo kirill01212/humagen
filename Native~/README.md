@@ -109,7 +109,7 @@ cp libAtelierFace.so ../Plugins/x86_64/libAtelierFace.so
 so the library runs on glibc 2.27 and later. With GCC 15.2.0
 (Ubuntu 15.2.0-16ubuntu1) the result is byte-identical to the shipped
 `Plugins/x86_64/libAtelierFace.so` (SHA-256
-`7b8197b9cc8cb86c67547f162f8226205d0bf40419122d5b1ada3cbee95ea6db`).
+`19890f71c092b84780fee65ae49271639d97ad528ba5ff0bf6d2249aecfa6564`).
 
 ### Windows x64
 
@@ -196,7 +196,7 @@ cp libAtelierFace.a ../Plugins/WebGL/libAtelierFace.a
 
 With Unity 6000.3.29f1 on Linux the result is byte-identical to the shipped
 `Plugins/WebGL/libAtelierFace.a` (SHA-256
-`87e503148f2bab5c9fefb63d1c5af29a0b50c4afd05dcee9c0b5e47bfdfa9006`).
+`0a246632a5e52b311af812193d18978c58bf445d718c3b176fe82a9f433a2c31`).
 Mesh counts match the desktop libraries. Vertex positions can differ in the
 last float digits because the C math library differs.
 

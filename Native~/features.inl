@@ -8,6 +8,7 @@ void Features() {
     if (std::all_of(amounts.begin(), amounts.end(), [](float v) { return v == 0; })) return;
 
     auto &p = human.p;
+    if (groomed && f.foreheadWidth > 0) foreheadShift.assign(p.size(), 0);
     auto mm = [&](int k) { return p[k] * 1000; };
     auto window = [](float v, float a, float b, float c, float d) {
         return Smooth(a, b, v) * Smooth(d, c, v);
@@ -154,8 +155,9 @@ void Features() {
         float lowerY = Lerp(mouthY, chinShift, jawBand);
         d.y += faceSide * platform * Lerp(-floorY, lowerY, mouthBand);
         d.z += 3.6f * room(f.foreheadSlope, f.forehead) * front * window(ey, 16, 56, 61, 92);
-        d.x += s * 3.85f * room(f.foreheadWidth, f.faceBreadth) * Smooth(16, 58, x) * Smooth(20, 55, z) *
-               window(ey, 7, 37, 50, 81);
+        const float foreheadX = s * 3.85f * room(f.foreheadWidth, f.faceBreadth) * Smooth(16, 58, x) *
+                                Smooth(20, 55, z) * window(ey, 7, 37, 50, 81);
+        d.x += foreheadX;
 
         // A common orbit translation moves the lid rims, tear ducts and the
         // anchors from which the eye cap and the blink path are constructed.
@@ -291,6 +293,7 @@ void Features() {
         // Bound the combined strain while keeping independent movement
         // at the stops. The mouth and lids share the local displacement.
         smooth[k] = .001f * Vec(travel(d.x, 6.2f), travel(d.y, 6), travel(d.z, 6.5f));
+        if (!foreheadShift.empty()) foreheadShift[k] = smooth[k].x - .001f * travel(d.x - foreheadX, 6.2f);
     }
 
     // Diffuse only the displacement here. Two simultaneous passes
@@ -413,6 +416,13 @@ void SideWall() {
         float upper0 = temple * -.102f;
         float upper = temple * (-.102f + brow * (.28f + .40f * brow * brow));
         if (brow < 0) refX[k] = std::abs(q.x + q.x * .196f * lateral * (upper0 + support + side));
+        if (!foreheadShift.empty()) {
+            // Repeat the wall scale at the unwidened position.
+            float still = q.x - foreheadShift[k];
+            float wall = Smooth(.036f, .060f, std::abs(still)) * Smooth(-.070f, -.011f, q.z);
+            float moved = q.x + q.x * .196f * lateral * (upper + support + side);
+            foreheadShift[k] = moved - (still + still * .196f * wall * (upper0 + support + side));
+        }
         q.x += q.x * .196f * lateral * (upper + support + side);
     }
     if (brow >= 0) return;

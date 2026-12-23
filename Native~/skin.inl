@@ -137,7 +137,9 @@ void CutFace(const Vec *neck, const Binding *binding, const Vec *neckNormals, fl
     };
     for (int k : data.ids) {
         float mask = skinMix(k);
-        auto c = Lerp(SkinTint, Complexion(p[k], skin[k].undercoat), std::sqrt(mask));
+        Vec root = p[k];
+        if (!foreheadShift.empty()) root.x -= foreheadShift[k];
+        auto c = Lerp(SkinTint, Complexion(p[k], root, skin[k].undercoat), std::sqrt(mask));
         if (groomed && !throat.boundary[k]) c = Lerp(c, Shade(Fibre, .58f), data.margin[k] / 320.f);
         // Alpha of a skin vertex is its surface moisture (LidMargins).
         c.a = SkinTint.a;
@@ -303,7 +305,9 @@ void LidMargins() {
         }
 }
 
-Color Complexion(Vec p, float &undercoat) {
+// The skin tone follows the edited surface p. The undercoat is sampled at
+// root, where the same node lies without the forehead widening.
+Color Complexion(Vec p, Vec root, float &undercoat) {
     float x = std::abs(p.x), y = p.y - 1.58f;
     float front = Smooth(.03f, .08f, p.z);
     // Follow the individual orbits and alar base. Both can move
@@ -344,7 +348,8 @@ Color Complexion(Vec p, float &undercoat) {
     c.b *= 1 + .012f * bridge + .008f * cheek;
     undercoat = 0;
     if (!groomed) return c;
-    float temple = Smooth(.041f, .064f, x) * Smooth(-.032f, .014f, p.z);
+    p = root;
+    float temple = Smooth(.041f, .064f, std::abs(p.x)) * Smooth(-.032f, .014f, p.z);
     // Use the same signed distance for the down, its tint, and the
     // first row of locks. Leave some visible skin between those roots.
     float line = Hairline(p), sideburn = TempleFade(p);
