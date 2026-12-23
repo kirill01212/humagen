@@ -319,6 +319,7 @@ Then open **Window > General > Test Runner** and run **EditMode**.
 - URP: no additional-light shadows, light cookies, light layers, probe blending or box projection on characters. Deferred rendering was not tested.
 - Clothing follows the skeleton through linear skinning during animation; deep knee bends and large neck turns show the usual skinning creases. Clavicles, toes, eyes and jaw are not part of the Humanoid mapping.
 - Extreme combinations of the forehead, temple and face shape controls can leave a shallow hollow (about 1.5 mm) at the side of the upper forehead.
+- High positive `foreheadWidth` values leave visible streaks in the skin at the temple hairline: faint from about +0.5, clear at +1.
 - Hair is fitted to each head but not simulated. On some heads single locks touch or pass through the ear, most visibly with `Ponytail`. Short straight styles add little width at the temples, so a head with a low `foreheadWidth` looks narrow with them.
 - FBX export stores geometry, skeleton, vertex colours and material slots; the kit's own shading needs the prefab export.
 - Exported prefabs are about 8–21 MB (Scene detail) or 10–25 MB (Portrait).
