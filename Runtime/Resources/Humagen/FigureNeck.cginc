@@ -100,12 +100,12 @@ float4 DermalLight(float3 p,float3 world,float3 n,float3 pigment,float occlusion
     float pit=grain.z-.76+.65*(coarse.z-.76)+.28*(grain2.z-.76);
     float pore=grain.w-.53;
     float blood=MaterialNoise((coord.xy+.41*coord.zy)*1.76)-.5;
-    pigment*=NeckShade(p)*(1+.186*pore+.061*(grain2.w-.53)+.036*blood);
-    pigment+=blood*float3(.031,-.006,-.011);
+    pigment *= NeckShade(p) * (1 + .088 * pore + .024 * (grain2.w - .53) + .012 * blood);
+    pigment += blood * float3(.008, -.002, -.003);
     // Let the warmth around the ear and lower cheek continue down
     // the side of the neck. Keep the occipital hollow in shade.
     float blush=smoothstep(1.437,1.577,p.y)*smoothstep(.01,.05,abs(p.x));
-    pigment+=blush*float3(.027,-.009,-.008);
+    pigment += blush * float3(.014, -.005, -.004);
     float3 albedo=GammaToLinearSpace(saturate(pigment));
     float3 sky=StudioFill(n);
     float wrap=saturate((cosine+.36)/1.36);
@@ -115,15 +115,15 @@ float4 DermalLight(float3 p,float3 world,float3 n,float3 pigment,float occlusion
     light+=StudioKey*(.31831)*DiffuseProfile(cosine);
     light*=exposure*(1-.24*shelter);
     light+=StudioKey*float3(.061,.026,.014)*rim*rim*saturate(-cosine)*(1-shelter);
-    float3 lit=albedo*light*float3(1.135,.983,.942);
+    float3 lit = albedo * light * float3(1.060, .990, .992);
     float relief=dot(g,sun)*(.38+.21*saturate(cosine));
-    lit*=occlusion*max(.5,1+float3(.52,.86,1)*(relief+.18*pit));
-        float3 film=normalize(n+2.64*g);
+    lit *= occlusion * max(.72, 1 + float3(.86, .94, 1) * (relief * .65 + .09 * pit));
+        float3 film=normalize(n+1.80*g);
         float polish=saturate(.19+gloss+.26*g.y);
         float strength=.09+gloss;
         float lobe=SkinReflection(film,view,sun,polish,resolved);
         float3 spec=sky*(.028+.16*pow(rim,5))+StudioKey*(lobe*1.39);
-        float cavity=clamp(1+1.7*pit+.62*pore,.08,1.8);
+        float cavity=clamp(1+.30*pit+.10*pore,.08,1.5);
         lit+=spec*(strength*cavity*occlusion*(1-.84*shelter));
         return float4(lit,1);
 }

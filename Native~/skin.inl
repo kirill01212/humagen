@@ -8,9 +8,8 @@ static bool SecondDiagonal(Vec a, Vec b, Vec c, Vec e) {
     return std::abs(be - half) < std::abs(ac - half);
 }
 
-// The reference sculpt and follicle distribution use the stock collar
-// on every build. Feeding body width into the chin relaxation moves the
-// mandibular landmarks. JoinNeck replaces this temporary surface later.
+// Sample follicles against a consistent collar. JoinNeck replaces
+// this temporary surface after the shape controls move the jaw.
 void FitThroat() {
     auto &p = human.p;
     for (int i : Data.ids)
@@ -66,11 +65,14 @@ void JoinNeck(const Vec *neck, const Binding *binding) {
             follow[k] = weight * inv;
         }
     }
+    // Match the soft fold to the width and reach of the edited jaw.
+    float shelfWidth = Clamp((p[7695].x - p[1001].x) * .34f, .029f, .040f);
+    float shelfFront = Clamp(p[780].z * .82f, .052f, .072f);
     for (int k : t.points) {
         float u = t.coordinate[k], bell = 4 * u * (1 - u);
         float front = Smooth(.005f, .054f, p[k].z);
         float lean = 1 - .56f * Smooth(24, 36, face.bmi);
-        p[k].y += bell * front * (.0038f + .0023f * lean);
+        p[k].y += bell * front * (.0022f + .0021f * lean);
         p[k].z -= bell * (front * .0036f * lean + Smooth(-.025f, -.062f, p[k].z) * .0005f);
         // Round the insertion below the mastoid. Ease into the rigid
         // occiput with zero weight slope, so twisting does not pull a
@@ -80,6 +82,13 @@ void JoinNeck(const Vec *neck, const Binding *binding) {
         float side = Smooth(.025f, .043f, std::abs(p[k].x)) * Bell(p[k].z - .004f, .033f);
         p[k].x += Sign(p[k].x) * (.0024f * pad + .0021f * side * bell);
         p[k].z -= .0016f * pad;
+        if (face.submentalFullness != 0) {
+            // Spread the movement over both sides of the underside.
+            // The projected edge can lie well off centre on a broad chin.
+            float shelf = bell * Smooth(.013f, .80f * shelfFront, p[k].z) *
+                          Bell(p[k].x, 1.30f * shelfWidth);
+            p[k] += Vec(0, -.0068f, .0040f) * (shelf * face.submentalFullness);
+        }
         nodeWeight[k] = Pair(J::Neck, J::Head, Lerp(follow[k], 1.f, rear * u * u));
     }
 }
@@ -106,67 +115,15 @@ void CutFace(const Vec *neck, const Binding *binding, const Vec *neckNormals, fl
     auto &p = human.p;
     const auto &data = Data;
     before = p;
-    // Distribute compression under the mental pad over the
-    // entire lower third, preserving the oral and ocular loops.
-    for (int k : data.ids) {
-        float low = Smooth(1.603f, 1.548f, p[k].y);
-        p[k].y += .0055f * low * Smooth(.018f, .065f, p[k].z);
-    }
-    // The oblique edge through 740/7460 is sampled less densely than
-    // the mental pad. Redistribute the turn over the adjacent lateral
-    // rows before solving the throat, without pulling the rear insertion.
-    for (int pass = 0; pass < 4; pass++) {
-        for (int k : data.contours) {
-            Vec q = p[k];
-            float x = std::abs(q.x);
-            if (x < .030f || q.y > 1.615f || q.y < 1.55f || q.z < .006f || q.z > .075f) continue;
-            float t = Smooth(.030f, .051f, x) * Smooth(.006f, .027f, q.z) * Smooth(.075f, .048f, q.z) *
-                      Smooth(1.615f, 1.595f, q.y) * Smooth(1.550f, 1.575f, q.y);
-            float total = 0;
-            Vec sum;
-            for (int j : data.neighbours[k]) {
-                Vec step = p[j] - q;
-                float w = 1 / Max(.001f, step.length());
-                total += w;
-                sum += w * step;
-            }
-            smooth[k] = sum * (.63f * t / total);
-        }
-        for (int k : data.contours) {
-            p[k] += smooth[k];
-            smooth[k] = Vec{};
-        }
-    }
     FitThroat();
-    // Relax the short, uneven edge chains crossing the chin
-    // crest. Both the submental return and the tip contribute.
-    for (int pass = 0; pass < 5; pass++) {
-        for (int k : data.contours) {
-            auto v = p[k];
-            float t = Smooth(1.58f, 1.563f, v.y) * Smooth(.038f, .067f, v.z);
-            if (t == 0) continue;
-            Vec sum = Vec{};
-            float weight = 0;
-            for (int j : data.neighbours[k]) {
-                auto step = p[j] - v;
-                float w = 1 / Max(.001f, step.length());
-                sum += w * step;
-                weight += w;
-            }
-            smooth[k] = sum * (t * .63f / weight);
-        }
-        for (int k : data.contours) {
-            p[k] += smooth[k];
-            smooth[k] = Vec{};
-        }
-    }
-
-    AdultPlanes();
     const auto &quad = data.quads;
-    // Sample follicles before the small cartilage folds change triangle
-    // areas and diagonals. Roots are attached to the finished skin.
+    // Sample on the neutral surface. Roots follow the edited skin.
     if (groomed) PlanRoots();
-    human.RoundEars(face);
+    Features();
+    FairContours();
+    PolishExpression();
+    PressLips();
+    if (hat) CapSeat();
     JoinNeck(neck, binding);
     // Both halves use the common dermis on the shared row. Introduce
     // the mapped facial detail continuously across the jaw.
@@ -184,6 +141,21 @@ void CutFace(const Vec *neck, const Binding *binding, const Vec *neckNormals, fl
         if (groomed && !throat.boundary[k]) c = Lerp(c, Shade(Fibre, .58f), data.margin[k] / 320.f);
         // Alpha of a skin vertex is its surface moisture (LidMargins).
         c.a = SkinTint.a;
+        if (face.lipTint != 0) {
+            // Measure the roll from the edited contact and the corner on
+            // this side. Feather into the philtrum and the chin crease.
+            Vec centre = p[468], q = p[k];
+            Vec corner = p[q.x < centre.x ? 379 : 7139];
+            float span = std::abs(q.x - centre.x) / Max(.012f, std::abs(corner.x - centre.x));
+            float seam = Lerp(centre.y, corner.y, Smooth(.35f, 1, span));
+            float h = q.y - seam;
+            float roll = Smooth(.96f, .64f, span) * Smooth(.073f, .094f, q.z) *
+                         Smooth(-.012f, -.006f, h) * Smooth(.008f, .003f, h);
+            float tint = face.lipTint * roll;
+            c.r += .066f * tint;
+            c.g -= .090f * tint;
+            c.b -= .021f * tint;
+        }
         skin[k].pigment = c;
     }
     LidMargins();
@@ -234,6 +206,9 @@ void CutFace(const Vec *neck, const Binding *binding, const Vec *neckNormals, fl
         anatomy.push_back(Attr(pt.x, pt.y, pt.z, light));
         return index;
     };
+    // Features and FairContours borrow this buffer for displacements.
+    // Rebuild area normals from the final skin alone.
+    for (int k : data.ids) smooth[k] = Vec{};
     auto Panel = [&](int i, int j, int k) {
         int a = quad[i], b = quad[j], c = quad[k];
         panels.push_back({a, b, c});
@@ -284,23 +259,23 @@ void LidLines() {
                 int k = Data.Lid(side, j, row);
                 auto &c = skin[k].pigment;
                 float a = c.a;
-                c = Lerp(c, to, amount);
+                c = Lerp(c, to, amount * (1 + .78f * face.lashWeight));
                 c.a = a;
             };
             if (upper) {
                 // The lashes themselves carry most of the line; the roots
                 // and their shadow only tint the margin.
-                Darken(3, (.36f + .12f * outer) * span, lash);
-                Darken(4, (.30f + .12f * outer) * span, lash);
-                Darken(5, .09f * span, lash);
+                Darken(3, (.18f + .08f * outer) * span, lash);
+                Darken(4, (.12f + .06f * outer) * span, lash);
+                Darken(5, .04f * span, lash);
                 // Crease: a warm, slightly darker fold of thin lid skin.
-                auto fold = Shade(skin[Data.Lid(side, j, 7)].pigment, .78f);
-                fold.r *= 1.04f;
-                Darken(7, .55f * span, fold);
-                Darken(6, .22f * span, fold);
-                Darken(8, .18f * span, fold);
+                auto fold = Shade(skin[Data.Lid(side, j, 7)].pigment, .84f);
+                fold.r *= 1.02f;
+                Darken(7, .36f * span, fold);
+                Darken(6, .14f * span, fold);
+                Darken(8, .12f * span, fold);
             } else {
-                Darken(4, .13f * span, lash);
+                Darken(4, .04f * span, lash);
             }
         }
 }
@@ -317,15 +292,14 @@ void LidMargins() {
             float span = Smooth(0, 2.5f, col) * Smooth(14, 11.5f, col);
             auto Moisten = [&](int row, float amount, float wet) {
                 auto &c = skin[Data.Lid(side, j, row)].pigment;
-                Color rim{Min(1.f, c.r * 1.01f + .030f), c.g * .80f + .012f, c.b * .83f + .022f, c.a};
+                Color rim{Min(1.f, c.r * 1.00f + .012f), c.g * .91f + .005f, c.b * .92f + .008f, c.a};
                 c = Lerp(c, rim, amount * span);
                 c.a = SkinTint.a - (7 / 255.f) * wet * span;
             };
-            Moisten(0, .95f, 1);
-            Moisten(1, .95f, 1);
-            Moisten(2, .90f, 1);
-            Moisten(3, .66f, .80f);
-            Moisten(4, .16f, .10f);
+            Moisten(0, .55f, .45f);
+            Moisten(1, .50f, .45f);
+            Moisten(2, .25f, .28f);
+            Moisten(3, .05f, .08f);
         }
 }
 
@@ -343,20 +317,13 @@ Color Complexion(Vec p, float &undercoat) {
     float cheek = Bell(dx - .008f, .022f) * Bell(dy + .023f - .27f * dx, .016f) * front;
     float ear = Smooth(.054f, .073f, x) * Bell(y - .073f, .038f) * Bell(p.z, .024f);
     float tip = Bell(x, .012f) * Bell(p.y - wing.y - .006f, .017f) * Smooth(.099f, .117f, p.z);
-    float nose = tip + .75f * Bell(x - std::abs(wing.x), .007f) * Bell(p.y - wing.y, .009f) *
+    float nose = .45f * tip + .35f * Bell(x - std::abs(wing.x), .007f) * Bell(p.y - wing.y, .009f) *
                             Smooth(.088f, .105f, p.z);
     // Capillary zones: cheeks, nose and the thin ear cartilage are
     // visibly redder than the forehead and the jaw.
-    float flush = (.16f - .045f * face.sex) * cheek + .40f * ear + .19f * nose;
-    // Broader variations in the capillary bed are asymmetric.
-    // Tie their location to the face so rebuilding an outfit
-    // never moves a patch to the other cheek.
-    float key = Grain(face.skinRGB ^ (int)(1000 * face.eyeSpacing));
-    float side = key > .5f ? 1 : -1;
-    float sun = Bell(p.x - side * (.022f + .032f * key), .012f) * Bell(y - .048f - .019f * key, .009f) * front;
-    float blush =
-        Bell(p.x + side * (.047f - .014f * key), .022f) * Bell(y - .064f + .018f * key, .012f) * front;
-    flush += .095f * blush;
+    float darkCheek = .72f + .28f * Smooth(.48f, .78f, SkinTint.r);
+    float flush = (.038f - .008f * face.sex) * darkCheek * cheek + .065f * ear + .012f * nose;
+    // No artificial sun/blush patches: skin stays even.
     float moustache = 0;
     float beard = groomed && face.beard != BeardStyle::Shaved ? Whiskers(p, moustache) : 0;
     // Short, subcutaneous whiskers absorb more long-wave light
@@ -366,10 +333,15 @@ Color Complexion(Vec p, float &undercoat) {
     float coverage = Smooth(.035f, .95f, beard) * (1 - .21f * moustache);
     float shadow = .58f * coverage * (1 - face.sex) * (1 - .65f * Fibre.r);
     auto c = Lerp(SkinTint, Shade(Fibre, .72f), tint * coverage);
-    c = Shade(c, 1 - (.039f + .055f * face.age) * sun);
-    c.r *= 1 + flush * .46f - .10f * eye - .030f * lower - .235f * shadow;
-    c.g *= 1 - flush * .51f - .17f * eye - .045f * lower - .079f * shadow;
-    c.b *= 1 - flush * .19f - .12f * eye - .030f * lower + .098f * shadow;
+    c.r *= 1 + flush * .26f - .036f * eye - .008f * lower - .235f * shadow;
+    c.g *= 1 - flush * .22f - .044f * eye - .010f * lower - .079f * shadow;
+    c.b *= 1 - flush * .12f - .036f * eye - .008f * lower + .098f * shadow;
+    // Broader cheek planes catch more fill on the protected base.
+    // Keep their value below the highlight without tinting the neck.
+    c = Shade(c, 1 - (.065f + .016f * face.sex) * cheek);
+    float bridge = Bell(x, .014f) * Bell(p.y - wing.y - .014f, .023f) * Smooth(.085f, .106f, p.z);
+    c.r *= 1 - .028f * bridge;
+    c.b *= 1 + .012f * bridge + .008f * cheek;
     undercoat = 0;
     if (!groomed) return c;
     float temple = Smooth(.041f, .064f, x) * Smooth(-.032f, .014f, p.z);

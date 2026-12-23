@@ -61,10 +61,10 @@ struct Source {
         for (int side : {-1, 1})
             for (int j = 1; j < 28; j++)
                 if (j != 14) {
-                    margin[Lid(side, j, 2)] = j < 14 ? 126 : 46;
-                    margin[Lid(side, j, 3)] = j < 14 ? 178 : 33;
-                    margin[Lid(side, j, 4)] = j < 14 ? 85 : 15;
-                    margin[Lid(side, j, 7)] = j < 14 ? 65 : 13;
+                    margin[Lid(side, j, 2)] = j < 14 ? 92 : 18;
+                    margin[Lid(side, j, 3)] = j < 14 ? 128 : 14;
+                    margin[Lid(side, j, 4)] = j < 14 ? 58 : 8;
+                    margin[Lid(side, j, 7)] = j < 14 ? 48 : 8;
                 }
         ids = extra.read<uint16_t>(extra.count());
         for (auto &v : bases)

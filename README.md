@@ -6,7 +6,7 @@ Humagen is a free, open-source procedural character generator for Unity 6. It cr
 
 Describe a person with physical measurements, shape the face, pick a hairstyle and an outfit, and the kit builds skinned, rigged meshes with clothing fitted to that exact body. It works in Play mode, in an Edit Mode window and in player builds.
 
-**[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (WebGL, about 52 MB download, desktop browser with WebGL 2 recommended).
+**[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (WebGL, about 54 MB download, desktop browser with WebGL 2 recommended).
 
 **[See examples on the Humagen page](https://papanov.dev/humagen/)**: characters built from JSON presets that an AI assistant wrote from one-sentence requests, with the presets shown next to the renders.
 
@@ -20,7 +20,7 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 ## Features
 
 - **Measured bodies.** Height, body mass index, muscle, frame, shoulder width and a blend between the female and male bases. Mass is derived from height and BMI.
-- **Faces.** A face model with 60 morph fields behind controls for age, jaw, cheekbones, nose, eyes, lips and more; skin detail, eyes and eyebrows, four hairstyles and beard styles on baked multi-layer hair cards. A native solver builds the head and joins it to the neck.
+- **Faces.** A face model with 86 face controls for age, jaw, cheekbones, nose, eyes, lips and more; skin detail, eyes and eyebrows, 14 hairstyles and four beard options on baked multi-layer hair cards. A native solver builds the head and joins it to the neck.
 - **Clothing that fits.** Procedural garment patterns are cut and relaxed on each body: everyday wear, field uniform with plate carrier, thermal base layer, wetsuit, life vest and more. Layers are fitted against the body and each other to avoid clipping; the fit follows the arm pose.
 - **Edit Mode window.** *Window > Humagen*: edit body, face and outfit, undo/redo, random characters, save and load JSON presets.
 - **Unity Humanoid.** Every character gets a Humanoid Avatar, so standard Mecanim clips play on it.
@@ -32,7 +32,7 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 
 ## Use cases
 
-- **Random NPCs and crowds.** Create varied background characters from a seed at runtime. `CharacterPreset.Random(seed)` returns the same character for the same seed. On desktop, staged fitting (`BeginFit` / `Step` / `Take`) runs off the main thread while the previous character stays visible.
+- **Random NPCs and crowds.** Create varied background characters from a seed at runtime. `CharacterPreset.Random(seed)` returns the same character for the same seed within one package version; save the preset JSON to keep a character across updates. On desktop, staged fitting (`BeginFit` / `Step` / `Take`) runs off the main thread while the previous character stays visible.
 - **A character creator in your game.** The Demo Studio sample is a working editor with body, face and outfit controls, undo/redo, random characters and JSON copy/paste. Use it as a starting point for your own UI.
 - **Ready-made characters for a project.** Make characters in the Edit Mode window and export them as prefabs with a Humanoid Avatar, so no runtime generation is needed. FBX export is available for other tools.
 - **Prototypes and placeholders.** Clothed humanoid characters of different heights and builds for blocking out scenes, testing animation or checking scale.
@@ -56,13 +56,13 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 2. Click **+ > Install package from git URL...**
 3. Enter `https://github.com/kirill01212/humagen.git` and click **Install**.
 
-To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.3.0`. Or add the line to `Packages/manifest.json`:
+To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.4.0`. Or add the line to `Packages/manifest.json`:
 
 ```json
-"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.3.0"
+"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.4.0"
 ```
 
-The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.3.0/Demo Studio/Studio.unity`.
+The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.4.0/Demo Studio/Studio.unity`.
 
 ### Option B: .unitypackage
 
@@ -73,6 +73,14 @@ Download `Humagen-<version>.unitypackage` from the [Releases](https://github.com
 The package is also published on the [OpenUPM registry](https://openupm.com/packages/com.papanov.humagen/) as `com.papanov.humagen`. With [openupm-cli](https://github.com/openupm/openupm-cli), run `openupm add com.papanov.humagen` in the project folder, or add the scoped registry as shown on the package page.
 
 Use one installation method per project.
+
+### Updating from 1.3.0 or earlier
+
+Change the tag in the git URL, or import the new `.unitypackage` over the old one. Update the scripts and all native plug-ins together, then restart Unity.
+
+- **Saved presets load without changes**, and missing face fields default to zero. The face base, skin, eyes, lips and hair fit were rebuilt, so the same preset gives a different-looking face than in 1.3.0. Body measurements and outfits stay as saved.
+- **`CharacterPreset.Random(seed)`, `Build.Random` and `FaceSpec.Generate` give a different person for the same seed.** If your game relies on seeds, save the preset JSON with `preset.ToJson()` before updating to keep its values.
+- Exported prefabs and FBX files keep their meshes until you export them again.
 
 ## Quick start
 
@@ -117,7 +125,7 @@ Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `Papa
 | Type / member | Purpose |
 |---|---|
 | `CharacterPreset` | A character as data: `build` (body and face), `outfit` (garment IDs), `detail` (`DetailProfile.Scene` or `Portrait`). |
-| `CharacterPreset.Example(0..3)`, `Random(seed)`, `Outfit(0..6)` | The four demo characters, a repeatable random character in one of the dressed looks, the ready outfits named in `CharacterPreset.Looks` (`Outfit(6)` is Base: underwear only). |
+| `CharacterPreset.Example(0..3)`, `Random(seed)`, `Outfit(0..6)` | The four demo characters, a repeatable random character in one of the dressed looks (the result for a seed can change between package versions), the ready outfits named in `CharacterPreset.Looks` (`Outfit(6)` is Base: underwear only). |
 | `CharacterPreset.FromJson(json)`, `preset.ToJson()` | Load a validated preset (throws on invalid values), save a preset. |
 | `preset.Create(parent)`, `preset.CreatePosed(armLift, parent)` | Build a `Figure` synchronously. |
 | `preset.BeginFit(armLift, parent)` → `CharacterFit` | Staged fitting: call `Step()` once per frame until it returns true, then `Take()`; `Dispose()` cancels. |
@@ -129,6 +137,106 @@ Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `Papa
 | `Wardrobe` | `Items` (every garment with slot and layer), `Dress(figure, ids)`, `DressExact(figure, ids)`. |
 | `CharacterLighting` | `CharacterLighting.Mode = CharacterLightingMode.Scene` or `Studio`; also a component (*Humagen > Character Lighting*). |
 | `CharacterExport` (editor only) | `ExportPrefab(preset, path, armLift, keepMeshesReadable)`, `ExportFbx(preset, path)` (binary FBX). `ExportPrefab` compresses meshes and makes them non-readable by default; pass `keepMeshesReadable: true` to keep them readable. |
+
+### FaceSpec shape controls
+
+Both **Window > Humagen** and **Studio** have a **Face** tab. Use the **Hair** arrows to cycle through styles 0–13 on any character. Collapse **Quick controls** or scroll to reach the 14 groups. Face changes appear as you drag. Release to record one edit. Each group shows how many controls are nonzero. Press **0** to reset one control or **Zero all** beside a group to clear that group. The **Zero all** button beside **Quick controls** resets all 54 additional controls. This leaves the six quick settings and the base shape intact. In the window use Unity Undo. Studio keeps an undo history for each slot.
+
+The 32 original shape controls use 60 packed morph fields. The 54 additional `float` fields below adjust facial proportions, skin, eyebrows, lip colour and hair. Fourteen manual fields stay at zero in both generators. They consume no random draws. Each accepts **−1 to +1**, with **0** leaving the feature unchanged. The table reads from the negative to the positive end. The last column gives the sampling limits in `FaceSpec.Generate` before any adjustments by `Build.Random`. Travel near adjacent extremes is reduced around the lids, nostrils and mouth to preserve clearance.
+
+| Group | JSON / C# field | Shape from −1 to +1 | Generate |
+|---|---|---|---:|
+| Head shape | `faceBreadth` | Narrower to broader midface, preserving eye spacing | ±0.85 |
+| Head shape | `midfaceHeight` | Shorter to longer distance from the orbits to the upper jaw | ±0.80 |
+| Head shape | `lowerMidfaceHeight` | Higher to lower nasal base and mouth. The chin stays in place | 0 |
+| Head shape | `faceTaper` | Broad lower face to broad temples and a narrow lower face | ±0.80 |
+| Forehead | `foreheadSlope` | Receding to upright forehead above the brow | ±0.72 |
+| Forehead | `foreheadWidth` | Narrower to wider forehead and temples above the outer brows | ±0.72 |
+| Brows | `browAngle` | Outer brow lower to higher relative to the inner end | ±0.68 |
+| Brows | `browArch` | Flatter to more arched brows with fixed ends | ±0.62 |
+| Brows | `browWeight` | Fine to bold eyebrow hairs and shading | 0 |
+| Brows | `browThickness` | Thinner to fuller eyebrow band width | 0 |
+| Brows | `browPeak` | Central rounded arch to lateral angular brow peak | 0 |
+| Eyes and lids | `eyeDepth` | Recessed to forward eye sockets and lids | ±0.75 |
+| Eyes and lids | `eyeLevel` | Lower to higher eye sockets | ±0.67 |
+| Eyes and lids | `eyeWidth` | Narrower to wider opening between eye corners | ±0.66 |
+| Eyes and lids | `lidOpening` | Less to more exposed eye between the lids | ±0.60 |
+| Eyes and lids | `lidHood` | Light to hooded upper lid fold | ±0.55 |
+| Eyes and lids | `innerEyeFold` | Exposed to hooded inner corner of the eye. Both lid edges follow the corner | 0 |
+| Eyes and lids | `lashWeight` | Lighter to stronger lash line, shorter to longer lashes | 0 |
+| Nose | `noseLength` | Shorter to longer nose below a fixed root | ±0.75 |
+| Nose | `noseProjection` | Less to more forward projection of the nose | ±0.80 |
+| Nose | `bridgeWidth` | Narrower to wider nasal bridge | ±0.70 |
+| Nose | `bridgeHeight` | Recessed to raised nasal root in profile | ±0.70 |
+| Nose | `noseHump` | Scooped to convex ridge above the tip | ±0.65 |
+| Nose | `tipAngle` | Downturned to upturned tip | ±0.68 |
+| Nose | `tipWidth` | Pointed to broad tip | ±0.68 |
+| Nose | `nostrilFlare` | Tucked to flared nostril wings. Strong flare also lowers the outer rim | ±0.65 |
+| Nose | `columella` | Higher to lower central tissue between the nostrils, with the nasal wings held in place | 0 |
+| Cheeks | `cheekProjection` | Flatter to more prominent cheekbones in profile | ±0.80 |
+| Cheeks | `cheekPadWidth` | Compact to broad cheek pads | ±0.70 |
+| Mouth and lips | `upperLipHeight` | Thinner to taller upper lip | ±0.63 |
+| Mouth and lips | `lowerLipHeight` | Thinner to taller lower lip | ±0.63 |
+| Mouth and lips | `cupidsBow` | Flatter to more defined peaks on the upper lip | ±0.60 |
+| Mouth and lips | `mouthLevel` | Lower to higher mouth | ±0.72 |
+| Mouth and lips | `philtrumDepth` | Shallow to deeper groove above the upper lip | ±0.55 |
+| Mouth and lips | `lipTint` | Muted to redder lip pigment, following the mouth corners | 0 |
+| Mouth and lips | `lipPress` | Fuller, relaxed lips to a thin, pressed mouth along the same contact line | 0 |
+| Chin | `chinTaper` | Broad to tapered lower chin | ±0.68 |
+| Chin | `chinPad` | Flat to rounded pad below the lower lip | ±0.68 |
+| Jaw | `jawSquareness` | Tapered to square lower face. The jaw angle widens and the lower edge flattens | 0 |
+| Jaw | `jawWidth` | Narrower to wider rear jaw, blending into the lower cheeks | ±0.85 |
+| Jaw | `jawCornerDepth` | Jaw angle closer to the ear to farther forward towards the chin | ±0.75 |
+| Jaw | `jawLineCurve` | Concave to convex lower jawline between chin and angle | ±0.68 |
+| Ears | `earHeight` | Shorter to taller ears | ±0.70 |
+| Ears | `earSpread` | Ears closer to the head to more prominent ears | ±0.65 |
+| Ears | `earLobe` | Shorter to longer earlobes | ±0.60 |
+| Under the chin | `submentalFullness` | Taut to fuller contour under the chin | ±0.62 |
+| Asymmetry | `noseOffset` | Nasal tip towards local −X to local +X | ±0.52 |
+| Asymmetry | `cornerSkew` | Higher mouth corner on the −X side to higher on the +X side | ±0.47 |
+| Asymmetry | `lidSkew` | Left-right asymmetry of upper lid opening, hood and brow | 0 |
+| Soft tissue | `jowlFullness` | Taut to fuller, lower jowls | ±0.65 |
+| Soft tissue | `nasolabialDepth` | Smoother to deeper folds from nose to mouth | ±0.56 |
+| Hair | `hairline` | Lower to higher hairline above the middle of the forehead | 0 |
+| Hair | `templeRecession` | Fuller to more open temples | 0 |
+| Hair | `hairVolume` | Flatter to fuller crown, with roots kept on the scalp | 0 |
+
+Choose a hairstyle first. Adjust **Hairline height** and **Temple recession** separately, then check **Crown volume** in profile. Longer locks can move farther than a buzz cut. The cap uses its fitted hairstyle while worn. Removing it restores your settings.
+
+For the lips, set the upper and lower heights, then adjust `cupidsBow`, `corners` and `cornerSkew`. The pigment and highlights follow the lip surface. Use `lipTint` to change the colour relative to the skin and `lipPress` for compression. At the older end of `age` the fold beside the nose gains relief.
+
+`CharacterPreset.Random(seed)` calls `Build.Random`. It samples the full body blend with more weight at either end, fits face sex and BMI to the body, and mixes the three MakeHuman bases. A blend of 0.5 or higher always selects a shaved face. The outfit draw is unchanged. Hair uses the expanded catalog and pigments use the updated palettes. Body measurements that depend on sex follow the new blend.
+
+Both profiles now start from the same MakeHuman HM08 morph blend. JSON saved by 1.0–1.3 still loads, but the same values can give a different-looking face and hair than in 1.3.0. Compare your characters after updating. The integer `shapeProfile` is retained for styling. `Build.Random` stores **1**. Examples and standalone `FaceSpec.Generate` results use **0**. Missing additions default to zero. Preserve the profile when saving a face.
+
+The extra controls follow the morphed landmarks. To adjust a nose in front view, use `nostrilFlare` to set the spread of the wings, then `columella` to move the centre of the nasal base up or down. Check `tipAngle` in profile. The forehead and cheek controls move the sides of the head while keeping the eye sockets in place. Moving the middle of the face shares vertical travel with the nose, mouth and chin. Widening a cheek distributes its volume across the pad. Adjacent vertices share changes along the jaw and cheeks. When the nose compresses, the inner rim turns away from the nostril floor. Inner lip surfaces stay separate while overlapping in the front view. All these adjustments run for manual edits and generated faces, without changing the stored control values or the seed sequence.
+
+`Build.Random` shifts the sampled values with `sex`. Higher blends favour a narrower jaw, a tapered chin, raised brows, a shorter nose and fuller lips. It reduces large mouth asymmetries, deep folds and pronounced signs of age. Changing the body blend afterwards moves the base shape while preserving your individual slider values.
+
+`FaceSpec.Generate(FaceSpec.Version, seed)` creates a standalone face with its own sex, BMI and styling. It keeps the original four hair choices and the seed sequence for the original fields. Both generators use a separate deterministic sequence for the extra controls and favour smaller edits to fine details. They soften taper when the temples and jaw already differ strongly in width. Build.Random also limits ear size when ear spread reinforces it. These sampling limits leave the full manual range available. Generating a seed again can change the result across versions. Save the whole preset to retain its parameter values.
+
+```csharp
+var preset = CharacterPreset.Example(0);
+preset.build.Face.faceBreadth = -0.35f;
+preset.build.Face.noseProjection = 0.45f;
+preset.build.Face.upperLipHeight = 0.25f;
+preset.build.Face.hairline = -0.3f;
+preset.build.Face.templeRecession = 0.4f;
+preset.build.Face.hairVolume = 0.5f;
+string characterJson = preset.ToJson();
+var saved = CharacterPreset.FromJson(characterJson);
+string faceJson = saved.build.Face.Serialize();
+FaceSpec face = FaceSpec.Load(faceJson);
+```
+
+These are the edited members inside `build.Face` in the saved JSON.
+
+```json
+{ "faceBreadth": -0.35, "noseProjection": 0.45, "upperLipHeight": 0.25,
+  "hairline": -0.3, "templeRecession": 0.4, "hairVolume": 0.5 }
+```
+
+For a standalone face, pass the complete object to `FaceSpec.Load`. It requires all 44 original fields and rejects unknown and duplicate keys. The extra fields are optional. Old version 1 faces and nested presets from 1.3.0 load with zeros for omitted additions. The earlier names `caucasian` and `asian` remain accepted for `european` and `eastAsian`. Loading saved data never regenerates a face from its seed. Update the managed package and all native plug-ins together.
 
 ## AI-friendly: ready characters without learning character generation
 
@@ -160,6 +268,7 @@ A complete preset, from the examples on the [Humagen page](https://papanov.dev/h
       "european": 1.0, "african": 0.0, "eastAsian": 0.0,
       "age": 0.88,
       "jaw": 0.3, "square": 0.35, "cheekHollow": 0.2,
+      "midfaceHeight": 0.25, "earSpread": -0.4, "browArch": 0.3,
       "nose": 0.35, "brows": 0.3, "eyeBag": 0.55, "lips": -0.2,
       "hair": 0, "beard": 3,
       "skinRGB": 14197882, "hairRGB": 11053976, "irisRGB": 5404547
@@ -180,7 +289,7 @@ Humagen can be the character layer of your own generator. These extension points
 
 - **Presets from your own rules.** Presets are plain data. Build them in code: `Build.Random(seed, sexBias)` for a body, `FaceSpec.Generate(FaceSpec.Version, seed)` for a face, or set the fields directly. Store them as JSON and create characters with `preset.Create(parent)` or `preset.BeginFit(armLift, parent)`.
 - **Body proportions.** Besides height, mass, muscle, frame and body blend, `build.Delta[Measure.X]` adjusts single measures (`Shoulders`, `Chest`, `Waist`, `Hips`, `LegFraction`, `ArmLength`, `LegGirth`, `ArmGirth`, `NeckLength`, `NeckWidth`, `Head`, `Hand`, `Foot`) within −0.2…0.2.
-- **Face morphs.** The named `FaceSpec` controls drive 60 stored face morph fields, plus hairstyle, beard and skin, hair and iris colours. Change them per character, or apply them live with `figure.SetFace(spec)`.
+- **Face morphs.** The [86 face controls](#facespec-shape-controls) combine 60 stored morph fields with local deformations. A face also stores hairstyle, beard and skin, hair and iris colours. Change them per character, or apply them live with `figure.SetFace(spec)`.
 - **Outfits.** Combine the built-in garments by ID. `Wardrobe.Items` lists every garment with its slot and layer. Simple underwear shorts with a level hem (`briefs`) are worn whenever no other garment covers the hips. `Wardrobe.Dress(figure, ids)` followed by `figure.Pose()` re-dresses an existing figure.
 - **Regular Unity objects.** `figure.Root` is the root Transform of a normal GameObject hierarchy with skinned meshes and a skeleton (`figure.Joints`), so your code can add components, colliders or animation.
 - **New garments, materials and morph targets** need changes to the package source. Garments are C# code: a `[Garments]` method on `Figure.Tailor` returns `GarmentDef` entries with their cutting code. Shaders, textures and body data live in `Resources/Humagen`. There is no registration API for other assemblies. The GPL allows such changes; for closed-source products the commercial license applies.
@@ -189,7 +298,7 @@ Exported characters are covered by the same license as the kit. They are free in
 
 ## Running the tests
 
-The package ships 156 EditMode test cases (presets, fitting of every garment, faces, hair cards, hands and fingers, compressed textures, the base layer and the studio panel; a full run takes several minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
+The package ships EditMode test cases (205 cases: presets, fitting of every garment, faces, all 14 hairstyles, garment reuse, hands and fingers, compressed textures, the base layer and the studio panel; a full run takes about ten minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
 
 ```json
 {
@@ -209,8 +318,10 @@ Then open **Window > General > Test Runner** and run **EditMode**.
 - WebGL has no background threads: fitting runs on the main thread, so the page pauses briefly during a refit. Copy/Paste JSON in the browser uses an in-page buffer. Mobile browsers were only tested by emulation; the demo needs a large download and a lot of memory.
 - URP: no additional-light shadows, light cookies, light layers, probe blending or box projection on characters. Deferred rendering was not tested.
 - Clothing follows the skeleton through linear skinning during animation; deep knee bends and large neck turns show the usual skinning creases. Clavicles, toes, eyes and jaw are not part of the Humanoid mapping.
+- Extreme combinations of the forehead, temple and face shape controls can leave a shallow hollow (about 1.5 mm) at the side of the upper forehead.
+- Hair is fitted to each head but not simulated. On some heads single locks touch or pass through the ear, most visibly with `Ponytail`. Short straight styles add little width at the temples, so a head with a low `foreheadWidth` looks narrow with them.
 - FBX export stores geometry, skeleton, vertex colours and material slots; the kit's own shading needs the prefab export.
-- Exported prefabs are about 10–21 MB (Scene detail) or 12–26 MB (Portrait).
+- Exported prefabs are about 8–21 MB (Scene detail) or 10–25 MB (Portrait).
 
 ## FAQ
 

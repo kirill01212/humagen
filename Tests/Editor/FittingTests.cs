@@ -8,7 +8,7 @@ namespace PapaNov.Humagen.Tests
 {
     public class FittingTests
     {
-        static void Inspect(Figure figure)
+        internal static void Inspect(Figure figure)
         {
             const int boundary = 52;
             var mesh = new Mesh();

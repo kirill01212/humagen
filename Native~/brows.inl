@@ -7,7 +7,7 @@ struct BrowSurface {
         float inv;
     };
     vector<Patch> bins[16][16];
-    static int Height(float y) { return std::clamp(int((y - 1.649f) * 250), 0, 15); }
+    static int Height(float y) { return std::clamp(int((y - 1.630f) * 128), 0, 15); }
     static int Bin(float x) { return std::clamp((int)(std::abs(x) * 250), 0, 15); }
 
     BrowSurface(const Tailor &surface, int side) {
@@ -16,7 +16,7 @@ struct BrowSurface {
             auto panel = surface.panels[i];
 
             auto a = nodes[panel.a];
-            if (a.x * side < 0 || a.y < 1.645f || a.y > 1.72f || a.z < .046f) continue;
+            if (a.x * side < 0 || a.y < 1.625f || a.y > 1.755f || a.z < .042f) continue;
             auto b = nodes[panel.b];
             auto c = nodes[panel.c];
             int lo = Min(Bin(a.x), Min(Bin(b.x), Bin(c.x)));
@@ -49,6 +49,11 @@ void Eyebrow(int side, auto point) {
     // The inner hairs rise, the outer hairs lie along the ridge.
     // The two arches follow their own landmarks and follicle seeds.
     BrowSurface surface(*this, side);
+    const float thickScale = std::exp(.65f * face.browThickness) * (1 + .14f * face.browWeight);
+    const float thickness = thickScale * (.0054f - .0011f * face.sex);
+    const float tPeak = Clamp(.68f + .16f * face.browPeak, .46f, .86f);
+    auto Taper = [&](float t) { return (1 - .58f * Smooth(Max(.42f, tPeak - .08f), 1.f, t)) * (.86f + .14f * Smooth(0.f, .18f, t)); };
+    float fibreLuma = .299f * Fibre.r + .587f * Fibre.g + .114f * Fibre.b;
     float clearance = 0;
     for (int col = 1; col < 14; col++)
         clearance = Max(clearance, human.p[Data.Lid(side, col, 3)].y + .00165f);
@@ -61,11 +66,12 @@ void Eyebrow(int side, auto point) {
             arc[j] = point(j / 12.f);
         // The follicles and the shade between the hairs: single hairs do
         // not cover the skin completely.
-        float density = .24f - .04f * Fibre.r - .03f * face.sex;
+        float density = (.070f - .014f * face.sex) * Clamp(1 - .82f * fibreLuma, .06f, 1.f);
+        density *= Clamp(1 + .80f * face.browWeight, .08f, 1.9f) * Clamp(.72f + .28f * thickScale, .55f, 1.25f);
         for (int vertex = 0; vertex < (int)sources.size(); vertex++) {
             int node = sources[vertex];
             auto q = human.p[node];
-            if (q.y < 1.646f || q.y > 1.724f || q.z < .045f || q.x * side <= 0) continue;
+            if (q.y < 1.625f || q.y > 1.755f || q.z < .042f || q.x * side <= 0) continue;
             int j = 0;
             while (j < 11 && side * (q.x - arc[j + 1].x) > 0)
                 j++;
@@ -74,10 +80,12 @@ void Eyebrow(int side, auto point) {
             float u = InverseLerp(a.x, b.x, q.x);
             float t = (j + u) / 12;
             auto on = Lerp(a, b, u);
-            float width = (.0062f - .00118f * face.sex) * (1 - .51f * t * t);
-            float mid = Max(clearance + .25f * width, on.y + .00043f);
-            shape[vertex].x = (q.y - mid) / width;
-            shape[vertex].y = density * Bell(q.x - on.x, .0042f) * (1 - .21f * t) * Smooth(-.09f, .125f, t);
+            float width = Max(.0032f, .70f * thickness * Taper(t));
+            float mid = Max(clearance + .25f * width, on.y + .00020f);
+            float dy = q.y - mid;
+            float vertMask = Bell(dy, Max(.0052f, 1.55f * width));
+            shape[vertex].x = Clamp(dy / width, -4.f, 4.f);
+            shape[vertex].y = density * vertMask * Bell(q.x - on.x, .0038f) * (1 - .25f * t) * Smooth(-.06f, .14f, t);
         }
     }
     // Every hair is a separate fibre. Its direction turns along the brow:
@@ -85,48 +93,61 @@ void Eyebrow(int side, auto point) {
     // lower hairs climb outwards while the upper ones descend to meet them
     // on the ridge, and the tail lies along the arc. Length, thickness and
     // the taper of the tip differ from hair to hair.
-    const float thickness = .0080f - .0022f * face.sex;
-    const int count = scene ? 185 : 480 - int(60 * face.sex);
+    const int count = scene ? 440 : 580 - int(40 * face.sex);
     for (int j = 0; j < count; j++) {
         int seed = face.seed + side * 481 + j * 7;
-        // One hair in six is a fine stray off the common lie.
-        bool stray = j % 6 == 5;
+        // One hair in five is a fine stray off the common lie.
+        bool stray = j % 5 == 4;
         float t = .955f * (j + Grain(seed)) / count;
         // Skin shows between the first hairs and at the very end.
-        if (Grain(seed + 46) > .34f + .66f * Smooth(0, .15f, t)) continue;
-        if (Grain(seed + 47) < Smooth(.78f, .99f, t)) continue;
-        float head = Smooth(.25f, .03f, t), tail = Smooth(.50f, .95f, t);
-        float band = thickness * (1 - .71f * t * t) * (.64f + .36f * Smooth(0, .21f, t));
-        // Roots fill the band evenly; strays also start outside it.
-        float v = (stray ? 2.3f : 2) * (Grain(seed + 2) - .5f);
+        if (Grain(seed + 46) > .34f + .66f * Smooth(0, .18f, t)) continue;
+        if (Grain(seed + 47) < Smooth(.74f, .99f, t)) continue;
+        float head = Smooth(.30f, .04f, t), tail = Smooth(.50f, .95f, t);
+        float band = thickness * Taper(t);
+        // Roots fill the band with a triangular profile: denser at
+        // the centre, thinning softly towards both edges, so the
+        // brow has no hard geometric edge.
+        float v = (Grain(seed + 2) + Grain(seed + 13) - 1.f) * (stray ? 1.45f : 1.08f);
+        float edgeFade = Smooth(.40f, 1.05f, std::abs(v));
+        float headFade = Smooth(.22f, 0.f, t);
+        float tailFade = Smooth(.78f, 1.f, t);
         auto a = point(t);
-        float middle = a.y + .06f * band;
-        a.y = Max(middle + (.47f * v - .08f * head) * band, clearance);
+        float middle = a.y;
+        a.y = Max(middle + (.48f * v - .04f * head) * band, clearance);
         auto ahead = point(Min(1.f, t + .03f)), behind = point(Max(0.f, t - .03f));
         Vec along(ahead.x - behind.x, ahead.y - behind.y, 0);
         along = along.unit();
         Vec rise = Vec(-along.y, along.x, 0) * float(side);
         float group = std::sin(t * 61 + 2.7f * v + side * 2 + 9 * face.brows);
-        float lie = Lerp(.44f, -.17f, .5f * Clamp(v, -1, 1) + .5f) * (1 - .66f * tail);
-        float angle = Lerp(lie, 1.06f - .20f * v, head) + .26f * (Grain(seed + 4) - .5f) + .11f * group;
+        float lie = Lerp(.28f, -.12f, .5f * Clamp(v, -1, 1) + .5f) * (1 - .65f * tail);
+        float angle = Lerp(lie, .68f - .16f * v, head) + .26f * (Grain(seed + 4) - .5f) + .11f * group;
         if (stray) angle += .50f * (Grain(seed + 8) - .5f);
         // The shaft bends towards the temple; upright hairs bend the most.
-        float bend = (.30f + .34f * Grain(seed + 9)) * (.45f + .80f * head) + .30f * Max(0.f, angle - .5f);
-        float length = (.0047f + .0038f * Grain(seed + 1)) * (1 - .58f * tail) * (1 - .36f * head) *
-                       (1 - .12f * face.sex) * (stray ? 1.16f : 1);
+        float bend = (.28f + .30f * Grain(seed + 9)) * (.45f + .72f * head) + .25f * Max(0.f, angle - .5f);
+        float bandFactor = Clamp(band / .0050f, .42f, 1.55f);
+        float length = (.0036f + .0028f * Grain(seed + 1)) * (1 - .52f * tail) * (1 - .26f * head) *
+                       (1 - .10f * face.sex) * (stray ? 1.12f : 1) * (.55f + .45f * bandFactor);
         // An upright hair ends at the upper edge of the brow.
-        float room = middle + .5f * band + .0003f + .0009f * Grain(seed + 10) - a.y;
+        float topEdge = middle + (.38f + .34f * Grain(seed + 10)) * band + .0004f;
+        float room = topEdge - a.y;
         length = Min(length, Max(.0022f, room / Max(.25f, std::sin(Max(.05f, angle - .5f * bend)))));
         float lift = .00042f + .00078f * Grain(seed + 3);
-        float half = stray ? .000062f + .000030f * Grain(seed + 5)
-                           : (.000100f + .000056f * Grain(seed + 5)) * (1 - .10f * face.sex);
+        float half = stray ? .000078f + .000040f * Grain(seed + 5)
+                           : (.000084f + .000044f * Grain(seed + 5)) * (1 - .06f * face.sex);
         // Some tips stay blunt, others thin out over the last third.
         float taper = .50f + .42f * Grain(seed + 11);
         Vec normal = Vec(side * (.1f + .8f * t * t), -.07f, 1).unit();
         auto tint = Shade(Fibre, .68f + .60f * Grain(seed + 6));
-        tint = Lerp(tint, SkinTint, (stray ? .34f : .12f) + .06f * t);
+        tint = Lerp(tint, SkinTint, (stray ? .40f : .20f) + .08f * t);
         const int steps = scene ? 3 : 5;
-        if (scene) half *= 1.48f;
+        // A fuller arch has broader shafts and stronger pigment between
+        // follicles. Preserve the placement and number of hairs.
+        half *= Clamp(1 + .52f * face.browWeight, .38f, 1.65f) * (.82f + .18f * Clamp(thickScale, .5f, 1.6f));
+        half *= (1 - .32f * edgeFade) * (1 - .22f * headFade);
+        float darkenAmt = (1 - .80f * Smooth(.42f, .78f, fibreLuma)) * .34f * face.browWeight;
+        tint = Shade(tint, Clamp(1 - darkenAmt, .68f, 1.30f));
+        tint = Lerp(tint, SkinTint, Clamp(.08f - .10f * face.browWeight + .36f * edgeFade + .28f * headFade + .18f * tailFade, .02f, .68f));
+        if (scene) half *= 1.12f;
         Vec q = a;
         for (int row = 0; row <= steps; row++) {
             float u = float(row) / steps, bow = 4 * u * (1 - u);
@@ -134,7 +155,7 @@ void Eyebrow(int side, auto point) {
             Vec heading = along * std::cos(turn) + rise * std::sin(turn);
             if (row) q += heading * (length / steps);
             q.y = Max(q.y, clearance);
-            q.z = surface.Depth(q) + .00015f + lift * (.7f * bow + .45f * u);
+            q.z = surface.Depth(q) + .00018f + lift * (.7f * bow + .45f * u);
             auto edge = Vec(-heading.y, heading.x, 0) * (half * (1 - taper * u * u));
             Ribbon(q, edge, u, tint, Brow, Grain(seed + 5), Pair(J::Head, J::Head, 0), normal);
         }

@@ -1,12 +1,13 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "Humagen",
-  "description": "Unity 6 package (com.papanov.humagen) that generates clothed, rigged humanoid characters from JSON presets: bodies from height and BMI, faces, hairstyles and fitted clothing, in the Editor or at runtime, Built-in RP or URP 17.3. GPL-3.0-only or commercial license.",
+  "description": "Unity 6 package (com.papanov.humagen) that generates clothed, rigged humanoid characters from JSON presets: bodies from height and BMI, faces with 86 controls, 14 hairstyles and fitted clothing, in the Editor or at runtime, Built-in RP or URP 17.3. GPL-3.0-only or commercial license.",
   "excludeFolders": ["Native~", "Plugins", "LICENSES", "Tests"],
   "excludeFiles": ["THIRD-PARTY-NOTICES.md", "Third-Party Notices.txt", "LICENSE", "LICENSE-EXCEPTION.md"],
   "rules": [
     "Load presets with CharacterPreset.FromJson: it range-checks the preset and throws an exception naming the problem.",
     "Field names in preset JSON must match exactly: an unknown key is ignored and a missing one becomes 0, so start from a saved preset.",
+    "Random(seed) and FaceSpec.Generate can give a different character after a package update: save the preset JSON to keep a character.",
     "Call figure.Dispose() when the character is no longer needed.",
     "Scripts in assembly definitions must reference PapaNov.Humagen."
   ]

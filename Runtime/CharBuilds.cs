@@ -96,6 +96,81 @@ namespace PapaNov.Humagen
             };
         }
 
+        // Keep the seed stream and the body untouched. Bias the centre of
+        // each distribution without deleting individual differences.
+        static void ShapeRandomFace(ref FaceSpec f,float sex)
+        {
+            f.shapeProfile=1;
+            float s=(float)Math.Tanh(7.0*(sex-.5));
+            float female=.5f+.5f*s;
+            f.jaw=.57f*f.jaw-.26f*s;
+            f.jawWidth=.57f*f.jawWidth-.36f*s;
+            f.jawCornerDepth=.60f*f.jawCornerDepth+.22f*s;
+            f.square*=1-.68f*female;
+            f.faceBreadth*=.83f;
+            f.faceTaper*=.68f;
+            f.earSpread*=.76f;
+            f.ears*=.76f;
+            f.chin=.6f*f.chin-.18f*s;
+            f.chinTaper=.64f*f.chinTaper+.27f*s;
+            f.chinPad=.56f*f.chinPad-.16f*s;
+            f.projection*=.65f;
+            f.midfaceHeight=.69f*f.midfaceHeight-.29f*s;
+            f.cheekbones*=.78f;
+            f.cheekProjection*=.68f;
+            f.fullness=.82f*f.fullness+.15f*female;
+
+            f.brows=.55f*f.brows+.16f*s+.09f;
+            f.browAngle=.60f*f.browAngle+.16f*s;
+            f.browArch=.64f*f.browArch+.19f*s;
+            f.browDepth=.65f*f.browDepth-.23f*s;
+            f.eyeDepth=.64f*f.eyeDepth+.26f*s;
+            f.eyeSize=.75f*f.eyeSize+.08f*s;
+            f.lidOpening=.65f*f.lidOpening+.04f*s+.01f;
+            f.lidHood*=.67f;
+            f.eyeLevel=.64f*f.eyeLevel-.22f*s;
+            f.foreheadSlope=.75f*f.foreheadSlope+.20f*s;
+            f.eyeTilt=.72f*f.eyeTilt+.10f*female;
+            f.nose=.70f*f.nose-.12f*s;
+            f.noseWidth=.69f*f.noseWidth-.14f*s;
+            f.noseLength=.65f*f.noseLength-.24f*s;
+            f.noseProjection=.63f*f.noseProjection-.30f*s;
+            f.bridgeWidth=.65f*f.bridgeWidth-.22f*s;
+            f.bridgeHeight=.56f*f.bridgeHeight-.09f*s;
+            f.tipAngle=.76f*f.tipAngle+.13f*female;
+            f.lips=.58f*f.lips+.16f*s+.07f;
+            f.upperLipHeight=.62f*f.upperLipHeight+.11f*s;
+            f.lowerLipHeight=.66f*f.lowerLipHeight+.13f*s;
+            f.mouthWidth*=.65f;
+            f.corners=.48f*f.corners+.16f;
+            f.cornerSkew*=.25f+.45f*Mathf.Abs(f.cornerSkew);
+            f.cupidsBow*=.70f;
+            f.philtrumDepth*=.65f;
+
+            // A shorter upper tail avoids stacking folds, hollow cheeks
+            // and the deepest expression lines in the same sample.
+            f.age=.08f+(.65f-.17f*female)*f.age*f.age;
+            f.nasolabialDepth=.44f*f.nasolabialDepth-.16f*female;
+            f.jowlFullness=.56f*f.jowlFullness-.11f*female;
+            f.eyeBag*=.68f;
+        }
+
+        internal static HairStyle PickHair(float sex,double u)
+        {
+            double male=3-2.0*sex, female=1+2.0*sex;
+            double target=28*u, sum=0;
+            for(var style=HairStyle.Crop;style<=HairStyle.TwinBraids;style++)
+            {
+                sum+=style switch {
+                    HairStyle.Crop or HairStyle.Quiff or HairStyle.BuzzCut or HairStyle.Receding or HairStyle.SidePart=>male,
+                    HairStyle.Ponytail or HairStyle.Pixie or HairStyle.Bob or HairStyle.LongWaves or HairStyle.TwinBraids=>female,
+                    _=>2
+                };
+                if(sum>target)return style;
+            }
+            return HairStyle.TwinBraids;
+        }
+
         public static Build Random(int seed,float sexBias=.5f)
         {
             var rng=new System.Random(seed);
@@ -106,7 +181,10 @@ namespace PapaNov.Humagen
             }
             float Unit(float mean)=>Mathf.Clamp01(mean+.21f*Normal());
             var b=CharBuilds.Get(1);
-            b.Sex=Unit(sexBias);b.Frame=Unit(.5f);b.Muscle=Unit(.47f);
+            // Spread the same first normal draw towards both poles without
+            // consuming the values used for frame, hair and other choices.
+            b.Sex=Mathf.Clamp01(sexBias+.5f*(float)Math.Tanh(1.38*Normal()));
+            b.Frame=Unit(.5f);b.Muscle=Unit(.47f);
             b.Height=Mathf.Clamp(1.78f-.126f*b.Sex+.077f*Normal(),1.5f,1.95f);
             b.Mass=Mathf.Clamp(24+4*Normal()+3*(b.Frame+b.Muscle-1),17,36)*b.Height*b.Height;
             for(var i=Measure.Shoulders;i<=Measure.Foot;i++)b.Delta[i]=Mathf.Clamp(.033f*Normal(),-.2f,.2f);
@@ -114,10 +192,23 @@ namespace PapaNov.Humagen
             float Feature()=>Mathf.Clamp(.46f*Normal(),-1,1);
             f.jaw=Feature();f.chin=Feature();f.cheekbones=Feature();f.nose=Feature();f.noseWidth=Feature();
             f.eyeSpacing=Feature();f.eyeSize=Feature();f.brows=Feature();f.lips=Feature();f.ears=Feature();
-            f.forehead=Feature();f.eyeTilt=Feature();f.hair=(HairStyle)rng.Next(4);
-            f.beard=rng.NextDouble()<b.Sex?BeardStyle.Shaved:(BeardStyle)rng.Next(4);
-            f.seed=seed;
-            b.Face=f;
+            f.forehead=Feature();f.eyeTilt=Feature();f.hair=PickHair(b.Sex,rng.NextDouble());
+            f.beard=b.Sex>=.5f || rng.NextDouble()<b.Sex?BeardStyle.Shaved:(BeardStyle)rng.Next(4);
+            // Finish the original draw sequence before varying the face. Keep the
+            // fitted body, all three pigments and the grooming choices for this seed.
+            var traits=FaceSpec.Generate(FaceSpec.Version,seed);
+            traits.hair=f.hair; traits.beard=f.beard;
+            traits.skinRGB=f.skinRGB; traits.hairRGB=f.hairRGB; traits.irisRGB=f.irisRGB;
+            traits.jaw=f.jaw; traits.chin=f.chin; traits.cheekbones=f.cheekbones;
+            // Avoid stacking a deep fold with a low brow, or a very narrow
+            // nasal cavity with a short bridge and strongly flared wings.
+            traits.nose=.73f*f.nose; traits.noseWidth=.82f*f.noseWidth;
+            traits.eyeSpacing=.86f*f.eyeSpacing; traits.eyeSize=.72f*f.eyeSize;
+            traits.brows=(f.brows<0 ? .22f : .9f)*f.brows; traits.lips=.9f*f.lips;
+            traits.ears=f.ears*Mathf.Lerp(1, .55f, Mathf.Max(0, f.ears*traits.earSpread*2));
+            traits.forehead=f.forehead; traits.eyeTilt=.73f*f.eyeTilt; traits.lidFold*=.7f;
+            ShapeRandomFace(ref traits,b.Sex);
+            b.Face=traits;
             b.Face=b.FittedFace();
             return b;
         }
@@ -129,6 +220,15 @@ namespace PapaNov.Humagen
         public float Height,Mass,Shoulders,Chest,Waist,Hips,LegFraction,ArmLength,ArmGirth,LegGirth;
         public float NeckLength,NeckWidth,HeadSize,Hand,Foot,Bust,Belly,SeatPad,ShoulderSlope;
         public FaceSpec Face;
+
+        // Tailor.Make is the sole production caller of this overload. A
+        // hairstyle changes the head mesh independently of the garment template.
+        // Keep the full value equality and hash for boxed and generic callers.
+        internal bool Equals(Dims other)
+        {
+            other.Face.hair=Face.hair;
+            return base.Equals((object)other);
+        }
     }
 
     public static class CharBuilds

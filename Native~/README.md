@@ -41,14 +41,43 @@ The `groomed` argument of `WLF_Sculpt` selects the hair detail:
 | `math.hpp` | Vector and colour helpers, hash, `FaceSpec` layout |
 | `source.hpp` | Reader for the packed little-endian HM08 data |
 | `throat.hpp` | Harmonic coordinate between the jaw and the neck boundary |
-| `human.hpp` | Morph blending and anatomical refinements of the head |
+| `human.hpp` | HM08 morph blending, mouth corners and eyelid protection |
 | `mesh.hpp` | Mesh builder (`Tailor`), includes the `.inl` parts below |
-| `planes.inl` | Proportions applied after fitting |
+| `planes.inl` | Cross-section of the inner lip contact, included by `human.hpp` |
+| `features.inl` | Landmark-relative controls on the shared skin nodes before joining the neck and generating the eyes |
 | `skin.inl` | Throat fit, neck join, skin charts, lid lines and moisture |
 | `brows.inl` | Eyebrow hairs |
 | `eyes.inl` | Lids, eyeballs, tear meniscus and lashes |
 | `optics.inl` | Cornea, tear film and limbus layers |
-| `hair.inl` | Hairline, scalp hair, beard and ponytail |
+| `hair.inl` | Hairline, styles 0–3, beard and style dispatch |
+| `hair_pattern.inl` | Temporary HM08 registration surface for the original four haircuts |
+| `styles/*.inl` | Styles 4–13, included by the same translation unit |
+
+Crop, Quiff, Curls and Ponytail use the 1.3.0 scalp to select root
+triangles, card layers, widths and directions. The original scalp depends
+on the first 44 fields, including the landmarks that established its
+coordinate frame. Only these four styles evaluate that calibration.
+Each tuft follows the corresponding quad of the finished head, even
+where the diagonal changed. The solver rotates its local frame, then
+applies the hairline, temple and volume controls. The cap still takes
+precedence. Facial hair uses the current jaw, lip clearance and neck
+binding. Different heads therefore produce different vertex streams.
+
+After shape controls and contour smoothing, `PolishExpression` adjusts resting lid clearance and mouth corners. The eye surfaces and blink motion use these final landmarks.
+
+The first 176 bytes of the native face record match 1.3.0. The additional
+40 float32 controls follow `irisRGB` in declaration order. The int32 styling
+field `shapeProfile` at offset 336 precedes fourteen manual float32 values
+(`browWeight`, `lashWeight`, `lipTint`, `lipPress`,
+`lowerMidfaceHeight`, `innerEyeFold`, `jawSquareness`, `columella`,
+`hairline`, `templeRecession`, `hairVolume`,
+`browThickness`, `browPeak`, `lidSkew`), for 396 bytes in total. Both profiles
+share a single protected morph base. The solver adds the 32 morph controls
+once, fits the rims, then applies the landmark-relative edits. Missing JSON
+extensions default to zero. Version 1 presets can render differently.
+WLF_Load checks this stride before WLF_Sculpt can run. WLF_Groom fits
+the hairline and volume before computing ribbon tangents and normals.
+Replace all plug-ins together with the managed assembly.
 
 ## Build
 
@@ -80,7 +109,7 @@ cp libAtelierFace.so ../Plugins/x86_64/libAtelierFace.so
 so the library runs on glibc 2.27 and later. With GCC 15.2.0
 (Ubuntu 15.2.0-16ubuntu1) the result is byte-identical to the shipped
 `Plugins/x86_64/libAtelierFace.so` (SHA-256
-`653b9709ed3dcf53f39621a178248b76e3bd6afc365c2e63df99cc6ac7dcec1e`).
+`7b8197b9cc8cb86c67547f162f8226205d0bf40419122d5b1ada3cbee95ea6db`).
 
 ### Windows x64
 
@@ -167,7 +196,7 @@ cp libAtelierFace.a ../Plugins/WebGL/libAtelierFace.a
 
 With Unity 6000.3.29f1 on Linux the result is byte-identical to the shipped
 `Plugins/WebGL/libAtelierFace.a` (SHA-256
-`31ff58cf75c43d0f36bf496e23774d59e1a3f7359b5f20bff0900ec977849107`).
+`87e503148f2bab5c9fefb63d1c5af29a0b50c4afd05dcee9c0b5e47bfdfa9006`).
 Mesh counts match the desktop libraries. Vertex positions can differ in the
 last float digits because the C math library differs.
 

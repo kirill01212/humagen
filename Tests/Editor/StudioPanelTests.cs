@@ -33,6 +33,77 @@ namespace PapaNov.Humagen.Tests
         }
 
         [Test]
+        public static void FaceGroupsScrollDragResetAndUndo()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var host = new GameObject("Studio controls", typeof(Camera));
+            var window = CreateInstance<StudioPanelTests>();
+            var studio = host.AddComponent<CharacterStudio>();
+            Action Method(string name) =>
+                (Action)typeof(CharacterStudio).GetMethod(name,flags).CreateDelegate(typeof(Action),studio);
+            T Read<T>(object o, string name) => (T)o.GetType().GetField(name,flags).GetValue(o);
+            Figure Model() => Read<Figure[]>(studio, "figures")[0];
+            float Breadth() => Model().CurrentFace.faceBreadth;
+            void Scroll(float amount)
+            {
+                window.SendEvent(new Event { type = EventType.ScrollWheel,
+                    mousePosition = new Vector2(175,300), delta = new Vector2(0,amount) });
+                window.Send(EventType.MouseMove,175,300);
+            }
+            try
+            {
+                studio.BackdropShader = Shader.Find("Humagen/Studio Backdrop");
+                Method("Start")();
+                window.position = new Rect(0,0,350,900);
+                window.draw = Method("Panel");
+                window.ShowPopup();
+                window.Click(175,145);
+                var initial = Model();
+                var groups = Read<object>(studio, "facePanel");
+                Scroll(6);
+                Assert.That(Read<Vector2>(groups, "scroll").y, Is.GreaterThan(0));
+                Scroll(-30);
+                window.Click(175,186);
+                window.Click(175,215);
+                Assert.That(Read<bool[]>(groups, "open")[0], Is.True);
+                window.Send(EventType.MouseDown,175,269);
+                window.Send(EventType.MouseDrag,280,269);
+                Assert.That(Breadth(), Is.GreaterThan(.5f), "Live figure");
+                Assert.That(Read<CharacterPreset[]>(studio, "models")[0].build.Face.faceBreadth, Is.Zero);
+                window.Send(EventType.MouseUp,280,269);
+                float after = Breadth();
+                Assert.That(after, Is.GreaterThan(.5f));
+                window.Click(246,243);
+                Assert.That(Breadth(), Is.Zero);
+                window.Click(65,755);
+                Assert.That(Breadth(), Is.EqualTo(after));
+                window.Click(155,755);
+                Assert.That(Breadth(), Is.Zero);
+                var preset = CharacterPreset.Example(0);
+                preset.build.Face.faceBreadth = .7f;
+                preset.build.Face.earSpread = -.5f;
+                preset.build.Face.age = .38f;
+                studio.SetPreset(preset);
+                window.Click(280,215);
+                Assert.That(Breadth(), Is.Zero);
+                Assert.That(Model().CurrentFace.earSpread, Is.EqualTo(-.5f));
+                window.Click(280,186);
+                Assert.That(Model().CurrentFace.earSpread, Is.Zero);
+                Assert.That(Model().CurrentFace.age, Is.EqualTo(.38f));
+                window.Click(175,215);
+                Assert.That(Read<bool[]>(groups, "open")[0], Is.False);
+                Assert.That(Model(), Is.SameAs(initial));
+                Assert.That(studio.IsFitting, Is.False);
+            }
+            finally
+            {
+                window.draw = null;
+                window.Close();
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
         public static void EditThroughMouseEvents()
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -109,7 +180,7 @@ namespace PapaNov.Humagen.Tests
                     Assert.That(b.Sex,Is.EqualTo(unit));
                     Assert.That(b.Delta[Measure.Shoulders],Is.EqualTo(signed*.2f));
                     window.Click(175,145);
-                    for(int row=0;row<6;row++) window.Drag(235+56*row,high);
+                    for(int row=0;row<6;row++) window.Drag(235+50*row,high);
                     var f = Current().build.Face;
                     Assert.That(f.age,Is.EqualTo(unit));
                     Assert.That(new[]{f.jaw,f.cheekbones,f.noseWidth,f.eyeSpacing,f.lips},Is.All.EqualTo(signed));
@@ -128,6 +199,49 @@ namespace PapaNov.Humagen.Tests
                 window.Click(60,755);
                 Assert.That(Current().ToJson(),Is.EqualTo(before));
                 FinishFit();
+
+                var crop = Current();
+                crop.build.Face.hair = HairStyle.Crop;
+                studio.SetPreset(crop);
+                window.Click(175,145);
+                var labelStyle = Read<System.Collections.Generic.Dictionary<(int, FontStyle, TextAnchor), GUIStyle>>("styles")
+                    [(16, FontStyle.Bold, TextAnchor.MiddleCenter)];
+                // Both panel orientations use the same 164-unit name field.
+                foreach (string name in Enum.GetNames(typeof(HairStyle)))
+                    Assert.That(labelStyle.CalcSize(new GUIContent(name)).x, Is.LessThanOrEqualTo(164), name);
+                var hairFigure = figures[0];
+                Vector3[] CheckHair(HairStyle style)
+                {
+                    var expected = crop;
+                    expected.build.Face.hair = style;
+                    Assert.That(Current().ToJson(), Is.EqualTo(expected.ToJson()));
+                    Assert.That(Read<CharacterPreset>("draft").build.Face.hair, Is.EqualTo(style));
+                    Assert.That(studio.IsFitting, Is.False);
+                    Assert.That(figures[0], Is.SameAs(hairFigure));
+                    Assert.That(hairFigure.CurrentFace.hair, Is.EqualTo(style));
+                    return hairFigure.Joints[4].Find("Hair").GetComponent<MeshFilter>().sharedMesh.vertices;
+                }
+                Vector3[] ClickHair(float x, HairStyle style)
+                {
+                    string saved = Current().ToJson();
+                    window.Send(EventType.MouseDown,x,515);
+                    Assert.That(Current().ToJson(), Is.EqualTo(saved), "Hair should change on click release");
+                    window.Send(EventType.MouseUp,x,515);
+                    return CheckHair(style);
+                }
+                var cropVertices = CheckHair(HairStyle.Crop);
+                ClickHair(306, HairStyle.Quiff);
+                CollectionAssert.AreEqual(cropVertices, ClickHair(100, HairStyle.Crop));
+                var braidVertices = ClickHair(100, HairStyle.TwinBraids);
+                CollectionAssert.AreNotEqual(cropVertices, braidVertices);
+                string braid = Current().ToJson();
+                CollectionAssert.AreEqual(cropVertices, ClickHair(306, HairStyle.Crop));
+                window.Click(65,755);
+                CollectionAssert.AreEqual(braidVertices, CheckHair(HairStyle.TwinBraids));
+                window.Click(155,755);
+                CollectionAssert.AreEqual(cropVertices, CheckHair(HairStyle.Crop));
+                studio.SetPreset(CharacterPreset.FromJson(braid));
+                CollectionAssert.AreEqual(braidVertices, CheckHair(HairStyle.TwinBraids));
 
                 // A new preset and pose in the same frame share one build.
                 // Changing the selected slot must not publish into that slot.

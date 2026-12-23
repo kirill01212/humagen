@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
@@ -119,7 +120,12 @@ inline Binding Pair(J a, J b, float t) {
     }
     return {1 - t, t, 0, 0, int(a), int(b), 0, 0};
 }
-enum class HairStyle : int { Crop, Quiff, Curls, Ponytail };
+enum class HairStyle : int {
+    Crop = 0, Quiff = 1, Curls = 2, Ponytail = 3,
+    BuzzCut = 4, Receding = 5, SidePart = 6, Pixie = 7,
+    Bob = 8, LongWaves = 9, CurlyShag = 10, TightCoils = 11,
+    TopBun = 12, TwinBraids = 13
+};
 enum class BeardStyle : int { Shaved, Stubble, Moustache, Full };
 // Blittable FaceSpec v1. The packed target order places age before square.
 struct FaceSpec {
@@ -132,6 +138,29 @@ struct FaceSpec {
     HairStyle hair;
     BeardStyle beard;
     int skinRGB, hairRGB, irisRGB;
+    float faceBreadth, midfaceHeight, faceTaper;
+    float foreheadSlope, foreheadWidth;
+    float browAngle, browArch;
+    float eyeDepth, eyeLevel, eyeWidth, lidOpening, lidHood;
+    float noseLength, noseProjection, bridgeWidth, bridgeHeight, noseHump, tipAngle, tipWidth, nostrilFlare;
+    float cheekProjection, cheekPadWidth;
+    float upperLipHeight, lowerLipHeight, cupidsBow, mouthLevel, philtrumDepth;
+    float chinTaper, chinPad;
+    float jawWidth, jawCornerDepth, jawLineCurve;
+    float earHeight, earSpread, earLobe;
+    float submentalFullness;
+    float noseOffset, cornerSkew;
+    float jowlFullness, nasolabialDepth;
+    int shapeProfile;
+    float browWeight, lashWeight, lipTint, lipPress;
+    float lowerMidfaceHeight, innerEyeFold, jawSquareness, columella;
+    float hairline, templeRecession, hairVolume;
+    float browThickness, browPeak, lidSkew;
 };
-static_assert(sizeof(FaceSpec) == 44 * 4 && sizeof(Binding) == 32 && sizeof(Vec) == 12);
+static_assert(offsetof(FaceSpec, faceBreadth) == 176);
+static_assert(offsetof(FaceSpec, shapeProfile) == 336);
+static_assert(offsetof(FaceSpec, hairline) == 372);
+static_assert(offsetof(FaceSpec, browThickness) == 384);
+static_assert(offsetof(FaceSpec, lidSkew) == 392);
+static_assert(sizeof(FaceSpec) == 99 * 4 && sizeof(Binding) == 32 && sizeof(Vec) == 12);
 } // namespace wlface

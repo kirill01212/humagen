@@ -169,7 +169,12 @@ namespace PapaNov.Humagen
             {
                 bool cache=UseAssetHead;
                 foreach(var def in kit.outfit.items)cache&=def.pattern;
+                // Only the template key is reduced. These controls affect the
+                // separately built head, even when the outfit includes a cap.
+                // The rig and live kit keep the full face, including skinRGB.
                 var dims=field.Rig.Dims;
+                dims.Face.hairline=dims.Face.templeRecession=dims.Face.hairVolume=0;
+                dims.Face.browThickness=dims.Face.browPeak=dims.Face.lidSkew=0;
                 if(cache)for(int i=templates.Count-1;i>=0;i--){
                     var t=templates[i];
                     if(t.key!=kit.outfit.key || !t.body.Equals(dims))continue;

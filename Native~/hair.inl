@@ -1,3 +1,41 @@
+// Follow the neutral HM08 crown used by the cap pattern, before
+// emitting triangles and attaching hair. Keep the brow free and limit
+// displacement to 13 mm even if the fitted cap is a different size.
+void CapSeat() {
+    if (groomed && face.hair < HairStyle::BuzzCut) {
+        // Record anatomical scalp normals before CapSeat indents the crown
+        // above y = 1.695 m, so transferred classic 00-03 locks under the cap
+        // keep the true head slope instead of tilting outward off the tuck step.
+        unseatedNormal.assign(human.p.size(), Vec{});
+        const auto &quad = Data.quads;
+        EachPanel([&](int i, int j, int k) {
+            int a = quad[i], b = quad[j], c = quad[k];
+            Vec fn = Cross(human.p[b] - human.p[a], human.p[c] - human.p[a]);
+            unseatedNormal[a] += fn;
+            unseatedNormal[b] += fn;
+            unseatedNormal[c] += fn;
+        });
+        for (int k : Data.ids) unseatedNormal[k] = unseatedNormal[k] / Max(1e-15f, unseatedNormal[k].length());
+    }
+    for (int i : Data.ids) {
+        Vec &p = human.p[i];
+        if (p.y <= 1.695f) continue;
+        Vec a = (Data.male[i] - Vec(0, 9.3003f, .51f)) * .101f;
+        Vec b = (Data.female[i] - Vec(0, 7.8643f, .42f)) * .107f;
+        Vec rest = Lerp(a, b, face.sex) + up * 1.78f;
+        Vec n = (rest - Vec(0, 1.675f, -.009f)).unit();
+        float excess = Dot(p - rest, n);
+        float front = Smooth(.034f, .064f, p.z);
+        float mask = Smooth(1.695f + .008f * front, 1.708f + .009f * front, Min(rest.y, p.y));
+        // The rear panel narrows sharply above the occiput.
+        float clearance = .0050f + .001f * Smooth(.020f, -.040f, rest.z)
+                          + .0015f * Smooth(1.730f, 1.77f, rest.y) - .0035f * front;
+        float tuck = Max(0, excess + clearance);
+        if (tuck > .009f) tuck = .009f + .004f * std::tanh((tuck - .009f) / .004f);
+        p -= n * (mask * tuck);
+    }
+}
+
 // UV3 carries the centreline tangent on every card, including the
 // lashes, brows and beard. Use both edges so twist cannot bias the
 // direction of the highlight. Normals stay in the rest frame of the head.
@@ -36,7 +74,8 @@ float Hairline(Vec p) {
     // of wave. Below the 18 mm follicle search band no consumer needs
     // the exact distance (most lid and mouth panels end up here).
     if (z >= .036f && p.y < 1.655f) return -.019f;
-    bool shortCut = face.hair == HairStyle::Crop, swept = face.hair == HairStyle::Quiff;
+    bool shortCut = face.hair == HairStyle::Crop || face.hair == HairStyle::BuzzCut || face.hair == HairStyle::Receding;
+    bool swept = face.hair == HairStyle::Quiff || face.hair == HairStyle::SidePart;
     float peak = shortCut ? .014f : swept ? .011f : .007f;
     float brow = (shortCut ? 1.736f
                   : swept  ? 1.738f
@@ -562,22 +601,66 @@ struct RootPatch {
 };
 vector<RootPatch> roots;
 
-void ScalpShell() {
+#include "hair_pattern.inl"
+
+// Shortest rotation carrying one surface normal to another. Rotate
+// the entire tuft together to retain its width, curl, and lift.
+static Vec TurnLock(Vec v, Vec from, Vec to) {
+    Vec axis = Cross(from, to);
+    float d = 1 + Dot(from, to);
+    if (d < .00001f) {
+        Vec tangent = Cross(from, std::abs(from.x) < .8f ? right : up).unit();
+        return tangent * (2 * Dot(tangent, v)) - v;
+    }
+    Vec step = Cross(axis, v);
+    return v + step + Cross(axis, step) / d;
+}
+
+void ScalpShell(const HairPattern &pattern) {
     // Layer 0 undercoat: a thin hair-volume shell over the hair-bearing
     // scalp. It only hides bald-skin gaps between the sparse macro-cards;
     // at 1.0-2.4 mm it never forms the silhouette (no helmet on the quiff
     // or curls). Alpha feathers inside the hairline, dark Shade(Fibre)
     // pigment, flow-aligned tangents for the Kajiya-Kay response.
     if (hat) return;
-    const auto &nodes = human.p;
+    const bool fitted = !pattern.p.empty();
+    const auto &nodes = fitted ? pattern.p : human.p;
+    const auto &guides = fitted ? pattern.normal : smooth;
     vector<int> shellMap(nodes.size(), -1);
+    vector<float> flipLift;
+    if (fitted) {
+        const auto &quad = Data.quads;
+        for (size_t idx = 0; idx < pattern.panels.size(); ++idx) {
+            auto [a, b, c] = pattern.panels[idx];
+            Vec mid = (nodes[a] + nodes[b] + nodes[c]) / 3.f;
+            if (Hairline(mid) < .003f) continue;
+            if (mid.y < 1.686f && std::abs(mid.x) > .067f && mid.z > -.022f) continue;
+            size_t pair = idx & ~size_t(1);
+            if (panels[pair].c == pattern.panels[pair].c) continue;
+            int k = throat.panels[pair / 2];
+            int qa = quad[k], qb = quad[k + 1], qc = quad[k + 2], qd = quad[k + 3];
+            bool oldAC = pattern.panels[pair].c == qc;
+            int s0 = oldAC ? qa : qb, s1 = oldAC ? qc : qd;
+            int o0 = oldAC ? qb : qa, o1 = oldAC ? qd : qc;
+            Vec skinMid = (human.p[o0] + human.p[o1]) * .5f;
+            Vec shellMid = (human.p[s0] + human.p[s1]) * .5f;
+            Vec gMid = (smooth[s0] + smooth[s1]).unit();
+            float sag = Dot(skinMid - shellMid, gMid);
+            if (sag > 0) {
+                if (flipLift.empty()) flipLift.assign(nodes.size(), 0.f);
+                float need = sag + .00025f;
+                flipLift[s0] = Max(flipLift[s0], need);
+                flipLift[s1] = Max(flipLift[s1], need);
+            }
+        }
+    }
     auto bindHead = Pair(J::Head, J::Head, 0);
     bool curls = face.hair == HairStyle::Curls, shortCut = face.hair == HairStyle::Crop;
     bool quiff = face.hair == HairStyle::Quiff, pony = face.hair == HairStyle::Ponytail;
     auto EmitShellVert = [&](int nodeIdx) -> int {
         if (shellMap[nodeIdx] >= 0) return shellMap[nodeIdx];
         Vec p = nodes[nodeIdx];
-        Vec n = smooth[nodeIdx];
+        Vec n = guides[nodeIdx];
         float line = Hairline(p);
         float crown = Smooth(1.677f, 1.764f, p.y);
         float fringe = Smooth(.013f, .083f, p.z) * Smooth(1.684f, 1.737f, p.y);
@@ -588,6 +671,7 @@ void ScalpShell() {
         else if (shortCut) thick = .0011f + .0008f * crown + .0005f * fringe;
         else if (curls) thick = .0014f + .0010f * crown;
         float offset = .00012f + thick * Smooth(.002f, .020f, line);
+        if (!flipLift.empty() && flipLift[nodeIdx] > 0) offset = Max(offset, flipLift[nodeIdx]);
         Vec flow = Vec(-.27f + .32f * wave, -1 + crown, -.69f);
         if (shortCut) flow += Vec(-1.22f, 1.13f, -.45f) * fringe;
         else if (quiff) {
@@ -599,7 +683,9 @@ void ScalpShell() {
         }
         flow = ProjectOnPlane(flow, n).unit();
         if (flow == Vec{}) flow = Vec(0, 1, 0);
-        Vec q = p + n * offset;
+        Vec guide = smooth[nodeIdx];
+        Vec q = human.p[nodeIdx] + guide * offset;
+        if (fitted) flow = TurnLock(flow, n, guide);
         auto tint = Shade(Fibre, curls ? .66f + .16f * crown : .58f + .14f * crown);
         tint.a = Smooth(.005f, .024f, line);
         float u = std::atan2(p.x, p.z) * (3.2f / Tau) + 0.5f;
@@ -609,12 +695,12 @@ void ScalpShell() {
         weights.push_back(bindHead);
         colors.push_back(Pixel(tint));
         detail.push_back(Attr(u - std::floor(u), Clamp01(v - std::floor(v)), 8.35f, 0.f));
-        anatomy.push_back(Attr(n.x, n.y, n.z, 1.5f));
+        anatomy.push_back(Attr(guide.x, guide.y, guide.z, 1.5f));
         shellTangents.push_back({idx, flow});
         shellMap[nodeIdx] = idx;
         return idx;
     };
-    for (auto [a, b, c] : panels) {
+    for (auto [a, b, c] : fitted ? pattern.panels : panels) {
         Vec mid = (nodes[a] + nodes[b] + nodes[c]) / 3.f;
         if (Hairline(mid) < .003f) continue;
         if (mid.y < 1.686f && std::abs(mid.x) > .067f && mid.z > -.022f) continue;
@@ -625,13 +711,15 @@ void ScalpShell() {
     }
 }
 
+// Keep positions and the source quad for each old scalp patch until the final join.
+vector<Vec> patternNodes, unseatedNormal;
+vector<int> patternQuads;
+
 void PlanRoots() {
     roots.reserve(2048);
-    const auto &nodes = human.p;
     const auto &quad = Data.quads;
     float density = hat ? 57000 : face.hair == HairStyle::Curls ? 208000 : 305000;
-    EachPanel([&](int i, int j, int k) {
-        Panel f{quad[i], quad[j], quad[k]};
+    auto plan = [&](Panel f, const vector<Vec> &nodes, bool allowScalp, bool allowBeard) {
         auto a = nodes[f.a], b = nodes[f.b], c = nodes[f.c];
         float lip;
         auto mid = (a + b + c) / 3;
@@ -639,6 +727,7 @@ void PlanRoots() {
         bool side = TempleFade(mid) > .03f;
         float line = Hairline(mid);
         bool scalp = line > -.018f || side;
+        if (scalp ? !allowScalp : !allowBeard) return;
         if (!scalp && Whiskers(mid, lip) <= .008f) return;
         float area = .5f * Cross(b - a, c - a).length();
         bool moustache = mid.z > .082f && mid.y > 1.595f && mid.y < 1.621f;
@@ -665,13 +754,512 @@ void PlanRoots() {
             follicles *= 1.80f;
         int count = (int)(area * follicles + Grain(f.a * 43 + f.b));
         if (count) roots.push_back({f, count, scalp});
-    });
+    };
+    if (face.hair >= HairStyle::BuzzCut) {
+        EachPanel([&](int i, int j, int k) {
+            plan({quad[i], quad[j], quad[k]}, human.p, true, true);
+        });
+        return;
+    }
+
+    // The two surfaces can choose different diagonals. Match their
+    // two triangles per HM08 quad in source order. Facial hair still
+    // uses the current neutral surface and the live mouth clearance.
+    HairPattern pattern(Data, throat, face);
+    pattern.Prepare();
+    int index = 0;
+    auto scalp = [&](Panel panel) {
+        auto count = roots.size();
+        plan(panel, pattern.p, true, false);
+        if (count != roots.size()) patternQuads.push_back(index & ~1);
+        ++index;
+    };
+    if (face.beard == BeardStyle::Shaved) {
+        pattern.ForPanels([&](int i, int j, int k) {
+            scalp({quad[i], quad[j], quad[k]});
+        });
+    } else {
+        pattern.panels.reserve(2 * throat.panels.size());
+        pattern.ForPanels([&](int i, int j, int k) {
+            pattern.panels.push_back({quad[i], quad[j], quad[k]});
+        });
+        EachPanel([&](int i, int j, int k) {
+            scalp(pattern.panels[index]);
+            plan({quad[i], quad[j], quad[k]}, human.p, false, true);
+        });
+    }
+    patternNodes = std::move(pattern.p);
+}
+
+// The skin can split a non-planar quad across the opposite diagonal.
+// Carry the sample through unit-square coordinates, transferring equal
+// weights from the old diagonal to the new one. Preserve the original
+// interpolation exactly where the finished surface has the same split.
+void RebindRoot(int pair, const HairPattern &pattern, Panel f, float w, float u, float v, Vec &p, Vec &n,
+                const vector<Vec> &guideNormals) const {
+    if (panels[pair].c == pattern.panels[pair].c) return;
+    const auto &quad = Data.quads;
+    int k = throat.panels[pair / 2];
+    int a = quad[k], b = quad[k + 1], c = quad[k + 2], d = quad[k + 3];
+    auto weight = [&](int i) { return f.a == i ? w : f.b == i ? u : f.c == i ? v : 0.f; };
+    bool ac = panels[pair].c == c;
+    float t = ac ? Min(weight(b), weight(d)) : -Min(weight(a), weight(c));
+    if (t == 0) return;
+    auto offset = [&](const vector<Vec> &x) { return ((x[a] - x[b]) + (x[c] - x[d])) * t; };
+    p += offset(human.p);
+    n = (guideNormals[f.a] * w + guideNormals[f.b] * u + guideNormals[f.c] * v + offset(guideNormals)).unit();
+}
+
+// Spatial index of the real post-CapSeat skin/ear surface paired with the
+// neutral HM08 crown ceiling used by CapSeat(), so transferred classic 00-03
+// locks under a cap drape smoothly over the ear/nape without piercing the cap.
+struct CapSkinGrid {
+    static constexpr int PhiBins = 36, YBins = 22, BinCount = PhiBins * YBins;
+    static constexpr float YMin = 1.54f, YStep = .01f;
+    struct Tri {
+        Vec a, b, c, n;
+    };
+    struct BinSpan {
+        uint8_t y0, y1, b0, span;
+    };
+    struct FlatGrid {
+        int offsets[BinCount + 1]{};
+        vector<int> indices;
+    };
+    vector<Tri> tris, capTris;
+    FlatGrid bins, capBins;
+
+    static int YBin(float y) { return std::clamp(int(std::floor((y - YMin) / YStep)), 0, YBins - 1); }
+    static float Phi(Vec p) { return std::atan2(p.x, p.z + .009f); }
+    static int PhiBin(float phi) {
+        float u = (phi + PI) * (float(PhiBins) / Tau);
+        int b = int(std::floor(u)) % PhiBins;
+        return b < 0 ? b + PhiBins : b;
+    }
+    static BinSpan TriSpan(const Tri &t) {
+        float loY = Min(t.a.y, Min(t.b.y, t.c.y)), hiY = Max(t.a.y, Max(t.b.y, t.c.y));
+        int y0 = YBin(loY), y1 = YBin(hiY);
+        float pa = Phi(t.a), pb = Phi(t.b), pc = Phi(t.c);
+        float pLo = Min(pa, Min(pb, pc)), pHi = Max(pa, Max(pb, pc));
+        if (pHi - pLo > PI) {
+            if (pa < 0) pa += Tau;
+            if (pb < 0) pb += Tau;
+            if (pc < 0) pc += Tau;
+            pLo = Min(pa, Min(pb, pc));
+            pHi = Max(pa, Max(pb, pc));
+        }
+        int b0 = PhiBin(pLo), b1 = PhiBin(pHi);
+        int span = (b1 - b0 + PhiBins) % PhiBins;
+        return {uint8_t(y0), uint8_t(y1), uint8_t(b0), uint8_t(span)};
+    }
+    static void BuildGrid(const vector<Tri> &list, vector<BinSpan> &spans, FlatGrid &grid) {
+        std::memset(grid.offsets, 0, sizeof(grid.offsets));
+        grid.indices.clear();
+        if (list.empty()) return;
+        spans.clear();
+        if (spans.capacity() < list.size()) spans.reserve(list.size());
+        for (size_t id = 0; id < list.size(); ++id) {
+            BinSpan sp = TriSpan(list[id]);
+            spans.push_back(sp);
+            for (int y = sp.y0; y <= sp.y1; ++y)
+                for (int s = 0; s <= sp.span; ++s)
+                    ++grid.offsets[y * PhiBins + (sp.b0 + s) % PhiBins + 1];
+        }
+        for (int b = 0; b < BinCount; ++b) grid.offsets[b + 1] += grid.offsets[b];
+        grid.indices.resize(grid.offsets[BinCount]);
+        for (int id = 0; id < int(list.size()); ++id) {
+            const BinSpan &sp = spans[id];
+            for (int y = sp.y0; y <= sp.y1; ++y)
+                for (int s = 0; s <= sp.span; ++s) {
+                    int bin = y * PhiBins + (sp.b0 + s) % PhiBins;
+                    grid.indices[grid.offsets[bin]++] = id;
+                }
+        }
+        for (int b = BinCount; b > 0; --b) grid.offsets[b] = grid.offsets[b - 1];
+        grid.offsets[0] = 0;
+    }
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((noinline))
+#endif
+    void Build(const vector<Vec> &pts, const vector<Panel> &skinPanels, const Source &src, float sex) {
+        tris.reserve(skinPanels.size());
+        for (auto [ia, ib, ic] : skinPanels) {
+            Vec a = pts[ia], b = pts[ib], c = pts[ic];
+            float loY = Min(a.y, Min(b.y, c.y)), hiY = Max(a.y, Max(b.y, c.y));
+            if (hiY < YMin || loY > YMin + float(YBins) * YStep) continue;
+            Vec n = Cross(b - a, c - a);
+            float len = n.length();
+            if (len < 1e-12f) continue;
+            tris.push_back({a, b, c, n / len});
+        }
+        vector<BinSpan> spans;
+        BuildGrid(tris, spans, bins);
+        {
+            vector<Vec> rest(src.male.size());
+            for (int i : src.ids) {
+                Vec a = (src.male[i] - Vec(0, 9.3003f, .51f)) * .101f;
+                Vec b = (src.female[i] - Vec(0, 7.8643f, .42f)) * .107f;
+                rest[i] = Lerp(a, b, sex) + up * 1.78f;
+            }
+            capTris.reserve(Min(skinPanels.size(), size_t(640)));
+            for (auto [ia, ib, ic] : skinPanels) {
+                Vec a = rest[ia], b = rest[ib], c = rest[ic];
+                float midY = (a.y + b.y + c.y) / 3.f;
+                if (midY < 1.692f) continue;
+                float loY = Min(a.y, Min(b.y, c.y));
+                if (loY > YMin + float(YBins) * YStep) continue;
+                Vec n = Cross(b - a, c - a);
+                float len = n.length();
+                if (len < 1e-12f) continue;
+                capTris.push_back({a, b, c, n / len});
+            }
+        }
+        BuildGrid(capTris, spans, capBins);
+    }
+    static bool RayTri(const Tri &t, Vec o, Vec dir, float &outS) {
+        Vec ab = t.b - t.a, ac = t.c - t.a, h = Cross(dir, ac);
+        float det = Dot(ab, h);
+        if (std::abs(det) < 1e-12f) return false;
+        Vec d = o - t.a;
+        float u = Dot(d, h) / det;
+        if (u < -1e-4f || u > 1.0001f) return false;
+        Vec q = Cross(d, ab);
+        float v = Dot(dir, q) / det;
+        if (v < -1e-4f || u + v > 1.0001f) return false;
+        float s = Dot(ac, q) / det;
+        if (s > .01f) {
+            outS = s;
+            return true;
+        }
+        return false;
+    }
+    static Vec ClosestPt(const Tri &t, Vec p) {
+        Vec ab = t.b - t.a, ac = t.c - t.a, ap = p - t.a;
+        float d1 = Dot(ab, ap), d2 = Dot(ac, ap);
+        if (d1 <= 0 && d2 <= 0) return t.a;
+        Vec bp = p - t.b;
+        float d3 = Dot(ab, bp), d4 = Dot(ac, bp);
+        if (d3 >= 0 && d4 <= d3) return t.b;
+        float vc = d1 * d4 - d3 * d2;
+        if (vc <= 0 && d1 >= 0 && d3 <= 0) return t.a + ab * (d1 / (d1 - d3));
+        Vec cp = p - t.c;
+        float d5 = Dot(ab, cp), d6 = Dot(ac, cp);
+        if (d6 >= 0 && d5 <= d6) return t.c;
+        float vb = d5 * d2 - d1 * d6;
+        if (vb <= 0 && d2 >= 0 && d6 <= 0) return t.a + ac * (d2 / (d2 - d6));
+        float va = d3 * d6 - d5 * d4;
+        if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0)
+            return t.b + (t.c - t.b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+        float denom = 1.f / (va + vb + vc);
+        return t.a + ab * (vb * denom) + ac * (vc * denom);
+    }
+    bool OuterRadiusIn(Vec q, const vector<Tri> &list, const FlatGrid &grid, float &rOut, Vec &nOut) const {
+        Vec axis(0, q.y, -.009f);
+        Vec rad = q - axis;
+        float r = rad.length();
+        if (r < .02f) return false;
+        Vec dir = rad / r;
+        int bin = YBin(q.y) * PhiBins + PhiBin(Phi(q));
+        float best = -1.f;
+        Vec bestN{};
+        const Tri *triData = list.data();
+        const int *idx = grid.indices.data();
+        for (const int *p = idx + grid.offsets[bin], *e = idx + grid.offsets[bin + 1]; p != e; ++p) {
+            const Tri &t = triData[*p];
+            float s;
+            if (RayTri(t, axis, dir, s) && s > best) {
+                best = s;
+                bestN = t.n;
+            }
+        }
+        if (best < 0) return false;
+        rOut = best;
+        nOut = Dot(bestN, dir) >= 0 ? bestN : bestN * -1.f;
+        return true;
+    }
+    // Smooth cap ceiling constraint matching CapSeat()'s clearance model.
+    float CapCeiling(Vec q, float &rCapHard) const {
+        float w = Smooth(1.6915f, 1.6955f, q.y);
+        if (w <= 0) return 0;
+        float rRest;
+        Vec nRest;
+        if (!OuterRadiusIn(q, capTris, capBins, rRest, nRest)) {
+            Vec qUp(q.x, q.y + .004f, q.z);
+            if (!OuterRadiusIn(qUp, capTris, capBins, rRest, nRest)) return 0;
+        }
+        float margin = Lerp(.0016f, .0036f, Smooth(1.6955f, 1.703f, q.y));
+        rCapHard = rRest - margin;
+        return w;
+    }
+    // Determine whether q lies inside the oriented closed head/ear mesh via
+    // horizontal ray parity, returning the nearest outward surface radius so
+    // locks in the air pocket behind a protruding pinna are never jumped over it.
+    bool InsideSkinExit(Vec q, float clearance, float &rExit, Vec &nExit) const {
+        Vec axis(0, q.y, -.009f);
+        Vec rad = q - axis;
+        float r = rad.length();
+        if (r < .02f) return false;
+        Vec dir = rad / r;
+        int bin = YBin(q.y) * PhiBins + PhiBin(Phi(q));
+        struct Hit {
+            float s, dot;
+            Vec n;
+        };
+        Hit hits[16];
+        int count = 0;
+        const Tri *triData = tris.data();
+        const int *idx = bins.indices.data();
+        for (const int *p = idx + bins.offsets[bin], *e = idx + bins.offsets[bin + 1]; p != e; ++p) {
+            const Tri &t = triData[*p];
+            float s;
+            if (!RayTri(t, axis, dir, s)) continue;
+            float d = Dot(t.n, dir);
+            if (std::abs(d) < 1e-4f) continue;
+            if (count < 16) hits[count++] = {s, d, t.n};
+        }
+        if (count == 0) return false;
+        for (int i = 1; i < count; ++i) {
+            Hit key = hits[i];
+            int j = i - 1;
+            while (j >= 0 && hits[j].s > key.s) {
+                hits[j + 1] = hits[j];
+                --j;
+            }
+            hits[j + 1] = key;
+        }
+        int wind = 0;
+        float exitS = -1.f, lastS = -1.f, lastSign = 0;
+        Vec exitN{};
+        for (int i = count - 1; i >= 0; --i) {
+            float sgn = hits[i].dot > 0 ? 1.f : -1.f;
+            if (lastS > 0 && std::abs(hits[i].s - lastS) < .00005f && sgn == lastSign) continue;
+            lastS = hits[i].s;
+            lastSign = sgn;
+            if (hits[i].s >= r - clearance) {
+                if (hits[i].dot > 0) {
+                    exitS = hits[i].s;
+                    exitN = hits[i].n;
+                }
+                if (hits[i].s > r) wind += (hits[i].dot > 0 ? 1 : -1);
+            }
+        }
+        if (wind > 0 && exitS > 0) {
+            rExit = exitS;
+            nExit = exitN;
+            return true;
+        }
+        float behindS = -1.f;
+        Vec behindN{};
+        for (int i = 0; i < count; ++i) {
+            if (hits[i].dot > 0 && hits[i].s <= r && hits[i].s > behindS) {
+                behindS = hits[i].s;
+                behindN = hits[i].n;
+            }
+        }
+        if (behindS > 0) {
+            rExit = behindS;
+            nExit = behindN;
+            return true;
+        }
+        return false;
+    }
+    Vec SeatPoint(Vec q, float clearance, float rLimitOrig, Vec &nOut) const {
+        Vec axis(0, q.y, -.009f);
+        Vec rad = q - axis;
+        float r = rad.length();
+        Vec dir = r > .02f ? rad / r : Vec(Sign(q.x), 0, 0);
+        float rCapHard = 1e9f;
+        float capW = CapCeiling(q, rCapHard);
+
+        float rOuter;
+        Vec nOuter;
+        if (InsideSkinExit(q, clearance, rOuter, nOuter)) {
+            nOut = nOuter;
+            float rFree = Max(r, rOuter + clearance);
+            if (capW > 0) {
+                float rUnderCap;
+                if (rOuter < rCapHard) {
+                    float target = Min(rOuter + clearance, rOuter + (rCapHard - rOuter) * .60f);
+                    rUnderCap = Clamp(r, target, rCapHard);
+                } else {
+                    rUnderCap = Min(r, rLimitOrig);
+                    if (rUnderCap > rOuter + .00015f) rUnderCap = Max(rOuter + .00015f, rCapHard);
+                }
+                r = Lerp(rFree, rUnderCap, capW);
+            } else {
+                r = rFree;
+            }
+            q = axis + dir * r;
+        }
+        const Tri *triData = tris.data();
+        const int *off = bins.offsets;
+        const int *idx = bins.indices.data();
+        int yb = YBin(q.y), pb = PhiBin(Phi(q));
+        for (int pass = 0; pass < 2; ++pass) {
+            float bestPush = 0;
+            Vec pushDir{};
+            for (int dy = -1; dy <= 1; ++dy) {
+                int yy = yb + dy;
+                if (yy < 0 || yy >= YBins) continue;
+                for (int dp = -1; dp <= 1; ++dp) {
+                    int pp = (pb + dp + PhiBins) % PhiBins;
+                    int bin = yy * PhiBins + pp;
+                    for (const int *p = idx + off[bin], *e = idx + off[bin + 1]; p != e; ++p) {
+                        const Tri &t = triData[*p];
+                        Vec c = ClosestPt(t, q);
+                        Vec diff = q - c;
+                        float d2 = diff.length2();
+                        if (d2 >= clearance * clearance) continue;
+                        float d = std::sqrt(d2);
+                        float sd = Dot(diff, t.n);
+                        if (sd >= -0.0003f) {
+                            float need = clearance - sd;
+                            if (need > bestPush) {
+                                bestPush = need;
+                                pushDir = t.n;
+                            }
+                        } else if (d < clearance) {
+                            float need = clearance + d;
+                            if (need > bestPush) {
+                                bestPush = need;
+                                pushDir = t.n;
+                            }
+                        }
+                    }
+                }
+            }
+            if (bestPush <= 0) break;
+            Vec cand = q + pushDir * (bestPush * (1.f - .90f * capW));
+            float cHard;
+            float cW = CapCeiling(cand, cHard);
+            if (cW > .10f) {
+                Vec cAxis(0, cand.y, -.009f);
+                float cR = (cand - cAxis).length();
+                if (cR > Max(rLimitOrig, cHard)) break;
+            }
+            q = cand;
+            nOut = pushDir;
+        }
+        return q;
+    }
+};
+
+struct CapSkinOwner {
+    CapSkinGrid *grid = nullptr;
+    CapSkinOwner() = default;
+    ~CapSkinOwner() { delete grid; }
+    CapSkinOwner(const CapSkinOwner &) = delete;
+    CapSkinOwner &operator=(const CapSkinOwner &) = delete;
+};
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+void SeatClassicCapLock(const CapSkinGrid &capSkin, int pair, const HairPattern &pattern, Panel f, float w,
+                        float u, float v, Vec p, Vec n, size_t first) {
+    Vec nRoot = (smooth[f.a] * w + smooth[f.b] * u + smooth[f.c] * v).unit();
+    RebindRoot(pair, pattern, f, w, u, v, p, nRoot, smooth);
+    size_t nSec = (vertices.size() - first) / 2;
+    auto Rad = [](Vec pt) { return Vec(pt.x, 0, pt.z + .009f).length(); };
+    Vec origC[16], origH[16];
+    if (nSec <= 16) {
+        for (size_t s = 0; s < nSec; ++s) {
+            Vec vL = vertices[first + 2 * s], vR = vertices[first + 2 * s + 1];
+            origC[s] = (vL + vR) * .5f;
+            origH[s] = (vR - vL) * .5f;
+        }
+        for (size_t s = 0; s < nSec; ++s) {
+            Vec &vL = vertices[first + 2 * s];
+            Vec &vR = vertices[first + 2 * s + 1];
+            float rL0 = Rad(vL), rR0 = Rad(vR);
+            Vec C = origC[s];
+            Vec H = origH[s];
+            float halfW = H.length();
+            float rC0 = Rad(C);
+            Vec nLoc = s == 0 ? nRoot : n;
+            if (s > 0) {
+                C = capSkin.SeatPoint(C, .00045f, rC0, nLoc);
+                Vec prevC = (vertices[first + 2 * (s - 1)] + vertices[first + 2 * (s - 1) + 1]) * .5f;
+                Vec origStep = origC[s] - origC[s - 1];
+                float origLen = origStep.length();
+                if (origLen > 1e-5f) {
+                    Vec step = C - prevC;
+                    float prog = Dot(step, origStep) / origLen;
+                    if (prog < .45f * origLen) {
+                        C += origStep * ((.45f * origLen - prog) / origLen);
+                        step = C - prevC;
+                    }
+                    float curLen = step.length();
+                    if (curLen > 1.35f * origLen) {
+                        Vec pulled = prevC + step * (1.35f * origLen / curLen);
+                        Vec nPull = nLoc;
+                        C = capSkin.SeatPoint(pulled, .00040f, Max(rC0, Rad(pulled)), nPull);
+                        nLoc = nPull;
+                    }
+                }
+            }
+            Vec hFlat = ProjectOnPlane(H, nLoc);
+            if (hFlat.length2() > 1e-12f && Dot(hFlat, H) > 0) H = hFlat.unit() * halfW;
+            if (s > 0) {
+                Vec nL = nLoc, nR = nLoc;
+                Vec L2 = capSkin.SeatPoint(C - H, .00030f, rL0, nL);
+                Vec R2 = capSkin.SeatPoint(C + H, .00030f, rR0, nR);
+                Vec span = R2 - L2;
+                float spanLen = span.length();
+                if (spanLen > 1e-6f && Dot(span, H) > .65f * spanLen * halfW) {
+                    C = (L2 + R2) * .5f;
+                    H = (span / spanLen) * halfW;
+                }
+            } else {
+                float ceilL, ceilR;
+                Vec L1 = C - H, R1 = C + H;
+                if ((capSkin.CapCeiling(L1, ceilL) > .25f && Rad(L1) > Max(rL0, ceilL)) ||
+                    (capSkin.CapCeiling(R1, ceilR) > .25f && Rad(R1) > Max(rR0, ceilR))) {
+                    H = origH[0];
+                }
+            }
+            vL = C - H;
+            vR = C + H;
+            if (s > 0) {
+                Vec a0 = origC[s - 1] - origH[s - 1], c0 = origC[s - 1] + origH[s - 1];
+                Vec b0 = origC[s] - origH[s], d0 = origC[s] + origH[s];
+                Vec a1 = vertices[first + 2 * (s - 1)], c1 = vertices[first + 2 * (s - 1) + 1];
+                Vec nOld1 = Cross(b0 - a0, c0 - a0), nNew1 = Cross(vL - a1, c1 - a1);
+                Vec nOld2 = Cross(b0 - c0, d0 - c0), nNew2 = Cross(vL - c1, vR - c1);
+                if (Dot(nOld1, nNew1) <= 0 || Dot(nOld2, nNew2) <= 0) {
+                    vL = C - origH[s];
+                    vR = C + origH[s];
+                    if (Dot(nOld1, Cross(vL - a1, c1 - a1)) <= 0 ||
+                        Dot(nOld2, Cross(vL - c1, vR - c1)) <= 0) {
+                        vL = origC[s] - origH[s];
+                        vR = origC[s] + origH[s];
+                    }
+                }
+            }
+        }
+    }
 }
 
 void BuildLocks() {
     if (!groomed) return;
     shellTangents.clear();
-    ScalpShell();
+    HairPattern pattern(Data, throat, face);
+    pattern.p = std::move(patternNodes);
+    if (!pattern.p.empty()) pattern.Finish(*this);
+    ScalpShell(pattern);
+    switch (face.hair) {
+        case HairStyle::BuzzCut: StyleBuzzCut(); break;
+        case HairStyle::Receding: StyleReceding(); break;
+        case HairStyle::SidePart: StyleSidePart(); break;
+        case HairStyle::Pixie: StylePixie(); break;
+        case HairStyle::Bob: StyleBob(); break;
+        case HairStyle::LongWaves: StyleLongWaves(); break;
+        case HairStyle::CurlyShag: StyleCurlyShag(); break;
+        case HairStyle::TightCoils: StyleTightCoils(); break;
+        case HairStyle::TopBun: StyleTopBun(); break;
+        case HairStyle::TwinBraids: StyleTwinBraids(); break;
+        default: break;
+    }
     LipColumns wall;
     const auto &nodes = human.p;
     int salt = face.hairRGB ^ (face.seed * 493);
@@ -686,7 +1274,20 @@ void BuildLocks() {
     auto HeadPart = [](Binding w) {
         return w.boneIndex0 == int(J::Head) ? w.weight0 : w.boneIndex1 == int(J::Head) ? w.weight1 : 0;
     };
+    if (!unseatedNormal.empty())
+        for (int k : Data.ids)
+            if (human.p[k].y <= 1.65f) unseatedNormal[k] = smooth[k];
+    const auto &scalpNormal = hat && !unseatedNormal.empty() ? unseatedNormal : smooth;
+    const bool seatClassicCap = hat && !unseatedNormal.empty();
+    CapSkinOwner capSkin;
+    if (seatClassicCap) {
+        capSkin.grid = new CapSkinGrid();
+        capSkin.grid->Build(nodes, panels, Data, face.sex);
+    }
+    size_t patch = 0;
     for (auto [f, count, scalp] : roots) {
+        if (scalp && pattern.p.empty()) continue;
+        int pair = scalp ? patternQuads[patch++] : 0;
         int seed = salt + f.a * 7351 + f.b * 239 + f.c * 71;
         for (int j = 0; j < count; j++) {
             seed += 47;
@@ -697,10 +1298,27 @@ void BuildLocks() {
             }
             float w = 1 - u - v;
             auto p = nodes[f.a] * w + nodes[f.b] * u + nodes[f.c] * v;
-            auto n = (smooth[f.a] * w + smooth[f.b] * u + smooth[f.c] * v).unit();
-            if (scalp)
-                Scalp(p, n, seed, hat);
-            else {
+            if (scalp) {
+                auto n = (scalpNormal[f.a] * w + scalpNormal[f.b] * u + scalpNormal[f.c] * v).unit();
+                // Evaluate every discrete decision in pattern space,
+                // including temple clipping and atlas layer selection.
+                // Only then carry the ribbon into the actual scalp frame.
+                RebindRoot(pair, pattern, f, w, u, v, p, n, scalpNormal);
+                const auto &q = pattern.p;
+                const auto &g = pattern.normal;
+                Vec root = q[f.a] * w + q[f.b] * u + q[f.c] * v;
+                Vec guide = (g[f.a] * w + g[f.b] * u + g[f.c] * v).unit();
+                size_t first = vertices.size();
+                Scalp(root, guide, seed, hat);
+                for (size_t i = first; i < vertices.size(); ++i) {
+                    Vec offset = vertices[i] - root;
+                    vertices[i] += (p - root) + (TurnLock(offset, guide, n) - offset);
+                    anatomy[i] = Attr(n.x, n.y, n.z, anatomy[i].w);
+                }
+                if (seatClassicCap && vertices.size() > first && detail[first].z == 8)
+                    SeatClassicCapLock(*capSkin.grid, pair, pattern, f, w, u, v, p, n, first);
+            } else {
+                auto n = (smooth[f.a] * w + smooth[f.b] * u + smooth[f.c] * v).unit();
                 int firstVertex = vertices.size(), firstIndex = triangles.size();
                 Beard(p, n, seed,
                       w * HeadPart(nodeWeight[f.a]) + u * HeadPart(nodeWeight[f.b]) +
@@ -806,4 +1424,136 @@ void Ponytail() {
     }
     constexpr int locks = 12;
     for (int i = 0; i < locks; i++) TailLock(i, locks, binding);
+}
+
+// A stereographic chart covers the crown and both temples without seams.
+// At each sample store the distance to the fitted scalp and the pigment
+// underneath the locks. This scratch data lives only during WLF_Groom.
+struct ScalpChart {
+    static constexpr int Scale = 48, Side = 2 * Scale + 1;
+    static constexpr Vec Centre{0, 1.665f, -.012f};
+    struct Sample {
+        float radius = 0;
+        Pixel tint{Color{}};
+    };
+    vector<Sample> grid = vector<Sample>(Side * Side);
+    const FaceSpec &f;
+
+    static Vec Project(Vec p) {
+        float d = p.length() + p.y;
+        return {p.x / d, p.z / d, 0};
+    }
+    static Color Pigment(const Tailor &m, int i) {
+        Color c = m.colors[i];
+        c.a = -m.shape[i].z;
+        return c;
+    }
+    void Raster(const Tailor &m, int ia, int ib, int ic) {
+        Vec a = m.vertices[ia] - Centre, b = m.vertices[ib] - Centre, c = m.vertices[ic] - Centre;
+        if (a.y < 0 || b.y < 0 || c.y < 0) return;
+        Vec p = Project(a) * Scale, q = Project(b) * Scale, r = Project(c) * Scale;
+        Vec lo = Min(p, Min(q, r)), hi = Max(p, Max(q, r));
+        int x0 = std::max(-Scale, int(std::ceil(lo.x))), x1 = std::min(Scale, int(std::floor(hi.x)));
+        int y0 = std::max(-Scale, int(std::ceil(lo.y))), y1 = std::min(Scale, int(std::floor(hi.y)));
+        if (x0 > x1 || y0 > y1) return;
+        Vec u = q - p, v = r - p;
+        float det = u.x * v.y - u.y * v.x;
+        if (std::abs(det) < 1.e-7f) return;
+        Vec n = Cross(b - a, c - a);
+        float plane = Dot(n, a);
+        Color ca = Pigment(m, ia), cb = Pigment(m, ib), cc = Pigment(m, ic);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                float s = ((x - p.x) * v.y - (y - p.y) * v.x) / det;
+                float t = ((y - p.y) * u.x - (x - p.x) * u.y) / det;
+                if (s < -.0001f || t < -.0001f || s + t > 1.0001f) continue;
+                // Intersect a ray with the triangle plane. Linear interpolation
+                // of radius would round off the facets on a sloping forehead.
+                float d = x * x + y * y;
+                float distance = plane * (Scale * Scale + d) /
+                    (2 * Scale * (n.x * x + n.z * y) + n.y * (Scale * Scale - d));
+                Sample &sample = grid[(y + Scale) * Side + x + Scale];
+                if (!(distance > sample.radius && distance < .20f)) continue;
+                auto mix = [=](float l, float j, float k) { return l + s * (j - l) + t * (k - l); };
+                sample.radius = distance;
+                sample.tint = Color{mix(ca.r, cb.r, cc.r), mix(ca.g, cb.g, cc.g),
+                                    mix(ca.b, cb.b, cc.b), mix(ca.a, cb.a, cc.a)};
+            }
+    }
+    float Radius(Vec uv, Color *tint = nullptr) const {
+        float x = Scale * (1 + uv.x), y = Scale * (1 + uv.y);
+        if (!(x >= 0 && y >= 0 && x < Side - 1 && y < Side - 1)) return 0;
+        const Sample *p = grid.data() + int(y) * Side + int(x);
+        float a = p[0].radius, b = p[1].radius, c = p[Side].radius, d = p[Side + 1].radius;
+        if (!a || !b || !c || !d) return 0;
+        x -= int(x);
+        y -= int(y);
+        if (tint) *tint = Lerp(Lerp(Color(p[0].tint), Color(p[1].tint), x),
+                              Lerp(Color(p[Side].tint), Color(p[Side + 1].tint), x), y);
+        return (1 - y) * (a + x * (b - a)) + y * (c + x * (d - c));
+    }
+    float Shift(Vec uv) const {
+        // Spread the bend across more locks for the widest, shortest coils.
+        bool coils = f.hair == HairStyle::TightCoils;
+        float temples = Smooth(.095f, coils ? .32f : .255f, std::abs(uv.x));
+        return Lerp(.080f * f.hairline, .095f * f.templeRecession, temples)
+             * Smooth(.035f, .34f, uv.y) * Smooth(.64f, coils ? .22f : .36f, uv.length2());
+    }
+    void TransferRoots(Tailor &m, int i) const {
+        Vec p = m.vertices[i] - Centre;
+        if (p.y <= 0 || p.z <= 0) return;
+        Vec uv = Project(p), from = uv;
+        if (!Shift(uv)) return;
+        // Sample the undercoat through the inverse warp. Apply only the
+        // difference so a tiny slider move preserves the original detail.
+        for (int j = 0; j < 5; ++j) from.y = uv.y + Shift(from);
+        Color a, b;
+        if (!Radius(uv, &a) || !Radius(from, &b) || (!a.a && !b.a)) return;
+        Color c = m.colors[i];
+        m.colors[i] = Color{c.r + (b.r - a.r), c.g + (b.g - a.g), c.b + (b.b - a.b), c.a};
+        m.shape[i].z = -Clamp01(-m.shape[i].z + b.a - a.a);
+    }
+    void Shape(Vec &point, Attr detail, float guide) const {
+        Vec p = point - Centre;
+        if (p.y <= 0) return;
+        float r = p.length();
+        Vec uv{p.x / (r + p.y), p.z / (r + p.y), 0};
+        float d = uv.length2();
+        if (d >= .64f) return;
+        // Lift free lengths in proportion to clearance. Fixed roots and
+        // the shell stay seated. A loose strip starts at the tie.
+        float shift = Shift(uv);
+        bool fixed = detail.z == 8.35f || (detail.y == 0 && guide >= 0);
+        float lift = fixed ? 0 : f.hairVolume * Smooth(.40f, .07f, d) * Smooth(-.38f, -.08f, uv.y);
+        if (!shift && !lift) return;
+        float scalp = Radius(uv);
+        if (!scalp) return;
+        float distance = r - scalp;
+        float rise = lift * (lift > 0 ? 1.35f : .55f) * Clamp(distance - .0007f, 0, .020f);
+        if (f.hair == HairStyle::SidePart && lift > 0) {
+            // Arch the long bank across the front without lifting the part.
+            float bank = Smooth(-.19f, -.055f, uv.x) * Smooth(.28f, .11f, uv.x)
+                       * Smooth(-.08f, .17f, uv.y) * Smooth(.55f, .37f, uv.y);
+            rise += .011f * f.hairVolume * bank * Smooth(.00025f, .0075f, distance);
+        }
+        if (shift) {
+            uv.y -= shift;
+            scalp = Radius(uv);
+            if (!scalp) return;
+        }
+        float q = uv.length2();
+        point = Centre + Vec(2 * uv.x, 1 - q, 2 * uv.y) * ((scalp + distance + rise) / (1 + q));
+    }
+};
+
+void FitLocks() {
+    if (hat || !groomed || (!face.hairline && !face.templeRecession && !face.hairVolume)) return;
+    ScalpChart chart{.f = face};
+    for (int i = 0; i < skinIndices; i += 3)
+        chart.Raster(*this, triangles[i], triangles[i + 1], triangles[i + 2]);
+    if (face.hairline || face.templeRecession)
+        for (int i = 0; i < skinCount; ++i) chart.TransferRoots(*this, i);
+    for (size_t i = skinCount; i < vertices.size(); ++i)
+        if (detail[i].z >= 8 && detail[i].z <= 8.35f)
+            chart.Shape(vertices[i], detail[i], anatomy[i].w);
 }

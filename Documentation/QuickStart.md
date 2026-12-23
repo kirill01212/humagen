@@ -13,7 +13,7 @@ Install the kit into Unity **6000.3.29f1** or a later 6000.x release in one of t
 ## Save a character in Edit Mode
 
 1. Choose **Window > Humagen**. The preview runs in its own scene. Your active scene stays unchanged.
-2. Select an example or click **Random**. Change **Body**, **Face** and **Outfit**. Release a slider to apply the fit. Use Unity's **Edit > Undo** and **Redo** to step through character edits.
+2. Select an example or click **Random**. Change **Body**, **Face** and **Outfit**. In **Face**, use the **Hair** arrows to cycle through 14 hairstyles in either direction. Release a slider to apply the fit. Use Unity's **Edit > Undo** and **Redo** to step through character edits, including hairstyle changes.
 3. Drag the preview to rotate, raise the arms and switch between **Full body** and **Close-up** to inspect the fit. Framing, rotation and pose only affect the preview.
 4. Choose **Save JSON**. **Load JSON** reopens a saved preset without entering Play mode. Use the same JSON with the studio or the runtime API below.
 
@@ -52,7 +52,7 @@ Precedence: `Pose()` preserves the current hand pose, it never flattens the fing
 
 ## Export a prefab or FBX
 
-In the window choose **Export > Prefab…**. The prefab has an Animator with the Humanoid Avatar. Meshes, materials, generated textures and the Avatar are stored in `<name> Data.asset` next to it. The prefab keeps the full Humagen shading and needs no runtime fitting. A Scene detail character takes about 10–21 MB, Portrait about 12–26 MB.
+In the window choose **Export > Prefab…**. The prefab has an Animator with the Humanoid Avatar. Meshes, materials, generated textures and the Avatar are stored in `<name> Data.asset` next to it. The prefab keeps the full Humagen shading and needs no runtime fitting. A Scene detail character takes about 8–21 MB, Portrait about 10–25 MB.
 
 By default `ExportPrefab` compresses meshes and makes them non-readable (`isReadable = false`) to save memory. To keep meshes readable, choose **Export > Prefab (readable meshes)…** instead, or call `CharacterExport.ExportPrefab(preset, path, keepMeshesReadable: true)` in editor scripts.
 
@@ -67,8 +67,8 @@ In editor scripts, call `CharacterExport.ExportPrefab(preset, "Assets/Characters
 3. Select F47, M65, M70 or F72 at the bottom. The labels identify the original presets. The measurements in the editor reflect your current changes.
 4. Select **Full body** to inspect the silhouette or **Portrait** for the face. Use **Rotation** to check the profile and back. Use the hand gesture buttons (**Relaxed**, **Fist**, **Grip**, **Point**) to pose the selected character's hands. In **Lineup**, return the arms to rest for a clear comparison.
 5. In **Body**, try height and body mass index. The editor derives mass from both values. **Body blend** interpolates between the two bases. Drag a slider and release it to rebuild the selected figure. Larger outfits can take several seconds to refit. Both the window and the studio keep the previous figure visible while a replacement is prepared. Multiple edits to the same slot are coalesced.
-6. In **Face**, change age, jaw width, cheekbones, nose width, eye spacing or lip volume. In **Outfit**, select a set, then try **Arm lift**. The **Base** option shows the character in underwear only.
-7. **Undo** and **Redo** affect model edits, including **Random**. **Copy JSON** copies a preset to the clipboard. Save it in a text file to keep it after Play mode. Copy the text back and choose **Paste JSON** to restore the character. Camera framing, rotation and pose are session controls.
+6. In **Face**, use the six quick controls for age, jaw width, cheekbones, nose width, eye spacing and lip volume. Collapse them to reach [the 14 feature groups](#facespec-shape-controls). The **Hair** arrows show the current style and wrap around the full list on any character. In **Outfit**, select a set, then try **Arm lift**. The **Base** option shows the character in underwear only.
+7. **Undo** and **Redo** affect model edits, including hairstyle changes and **Random**. **Copy JSON** copies a preset to the clipboard. Save it in a text file to keep it after Play mode. Copy the text back and choose **Paste JSON** to restore the character, including the selected hairstyle. Camera framing, rotation and pose are session controls.
 
 ## Create one character in your own scene
 
@@ -118,9 +118,130 @@ Call `BeginFit`, `Step`, `Take` and `Dispose` on Unity's main thread. Advance on
 
 The studio creates its initial lineup synchronously. The direct methods below are synchronous too. Use Create(parent) for relaxed arms or CreatePosed(armLift, parent) to fit once at the requested angle. Reuse a figure and call figure.Pose(armLift) for later pose changes. Arm lift ranges from 0 to 1. Jackets on narrow shoulders leave extra space at the sides and above the shoulders. Call AnimateFace with elapsed seconds to update the eyes and hair, including after turning the root. Call `Wardrobe.Dress(figure, "wood-coat", "wood-pants", "deck-shoes")` and then `figure.Pose()` for a new fit. Use `Wardrobe.Items` to enumerate IDs and slots. For `plate-carrier` or `orange-pfd` without a shirt, jacket, trousers or suit, Dress supplies thermal wear underneath. DressExact omits the automatic thermal item. Both add plain briefs (`briefs`) when no other garment covers the hips. Empty and missing outfit arrays select the Base look: underwear only. `CharacterPreset.Random` picks only dressed looks. Unknown IDs, duplicate slots and invalid measurements are rejected.
 
-Use `CharacterPreset.Random(seed)` for repeatable variety. Height is 1.50–1.95 metres, BMI is 17–36 kg/m² and frame, muscle and body blend are in [0,1]. The face sliders use [-1,1] except age, which uses [0,1]. Edit `preset.build.Face` for extended controls that persist in JSON. The seed and the extended face axes stay with the preset. Body blend and BMI follow the body when a character is created. For live changes, use `figure.SetFace(spec)`. To keep them, assign `figure.CurrentFace` back to `preset.build.Face` before saving. The 60 stored morph fields include opposing directions of the same control.
+Use `CharacterPreset.Random(seed)` for repeatable variety within one package version. Save the preset JSON to keep a character across updates. Height is 1.50–1.95 metres, BMI is 17–36 kg/m² and frame, muscle and body blend are in [0,1]. The face sliders use [-1,1] except age, which uses [0,1]. Edit `preset.build.Face` for extended controls that persist in JSON. The seed and the extended face axes stay with the preset. Body blend and BMI follow the body when a character is created. For live changes, use `figure.SetFace(spec)`. To keep them, assign `figure.CurrentFace` back to `preset.build.Face` before saving. The 60 stored morph fields include opposing directions of the same control.
+
+Set `preset.build.Face.hair = HairStyle.TwinBraids` before creating a character. For a live figure, copy `figure.CurrentFace`, change its `hair` field, and pass the copy to `figure.SetFace(spec)`. The numeric ID is stored in `build.Face.hair` in preset JSON and in `hair` in standalone `FaceSpec` JSON. `FaceSpec` version 1 keeps the original IDs and accepts values 0–13. Loading JSON restores that explicit choice. All styles can be selected on any face.
+
+| ID | `HairStyle` | Random preference |
+|---:|---|---|
+| 0 | `Crop` | Male |
+| 1 | `Quiff` | Male |
+| 2 | `Curls` | Equal |
+| 3 | `Ponytail` | Female |
+| 4 | `BuzzCut` | Male |
+| 5 | `Receding` | Male |
+| 6 | `SidePart` | Male |
+| 7 | `Pixie` | Female |
+| 8 | `Bob` | Female |
+| 9 | `LongWaves` | Female |
+| 10 | `CurlyShag` | Equal |
+| 11 | `TightCoils` | Equal |
+| 12 | `TopBun` | Equal |
+| 13 | `TwinBraids` | Female |
+
+`CharacterPreset.Random(seed)` weights the styles according to body blend `s` from 0 (male) to 1 (female). Each male-preferred style has weight `3 - 2s`, each female-preferred style has weight `1 + 2s`, and each equal-preference style has weight 2. Every style has a chance of being selected throughout the blend range. Hair follows the head bone. `AnimateFace` also gives `Ponytail` its existing tail motion.
 
 For a facial edit, keep a copy of the previous preset and call `next.TryUpdateFace(figure, previous)`. A true result means the figure is up to date. On false, create a replacement from the new preset and dispose the previous figure. Body and clothing changes require refitting. Schedule these on release of a slider. Avoid rebuilding on every drag event.
+
+### FaceSpec shape controls
+
+Both **Window > Humagen** and **Studio** have a **Face** tab. Collapse **Quick controls** or scroll to reach the 14 groups. Face changes appear as you drag. Release to record one edit. Each group shows how many controls are nonzero. Press **0** to reset one control or **Zero all** beside a group to clear that group. The **Zero all** button beside **Quick controls** resets all 54 additional controls. This leaves the six quick settings and the base shape intact. In the window use Unity Undo. Studio keeps an undo history for each slot.
+
+The 32 original shape controls use 60 packed morph fields. The 54 additional `float` fields below adjust facial proportions, skin, eyebrows, lip colour and hair. Fourteen manual fields stay at zero in both generators. They consume no random draws. Each accepts **−1 to +1**, with **0** leaving the feature unchanged. The table reads from the negative to the positive end. The last column gives the sampling limits in `FaceSpec.Generate` before any adjustments by `Build.Random`. Travel near adjacent extremes is reduced around the lids, nostrils and mouth to preserve clearance.
+
+| Group | JSON / C# field | Shape from −1 to +1 | Generate |
+|---|---|---|---:|
+| Head shape | `faceBreadth` | Narrower to broader midface, preserving eye spacing | ±0.85 |
+| Head shape | `midfaceHeight` | Shorter to longer distance from the orbits to the upper jaw | ±0.80 |
+| Head shape | `lowerMidfaceHeight` | Higher to lower nasal base and mouth. The chin stays in place | 0 |
+| Head shape | `faceTaper` | Broad lower face to broad temples and a narrow lower face | ±0.80 |
+| Forehead | `foreheadSlope` | Receding to upright forehead above the brow | ±0.72 |
+| Forehead | `foreheadWidth` | Narrower to wider forehead and temples above the outer brows | ±0.72 |
+| Brows | `browAngle` | Outer brow lower to higher relative to the inner end | ±0.68 |
+| Brows | `browArch` | Flatter to more arched brows with fixed ends | ±0.62 |
+| Brows | `browWeight` | Fine to bold eyebrow hairs and shading | 0 |
+| Brows | `browThickness` | Thinner to fuller eyebrow band width | 0 |
+| Brows | `browPeak` | Central rounded arch to lateral angular brow peak | 0 |
+| Eyes and lids | `eyeDepth` | Recessed to forward eye sockets and lids | ±0.75 |
+| Eyes and lids | `eyeLevel` | Lower to higher eye sockets | ±0.67 |
+| Eyes and lids | `eyeWidth` | Narrower to wider opening between eye corners | ±0.66 |
+| Eyes and lids | `lidOpening` | Less to more exposed eye between the lids | ±0.60 |
+| Eyes and lids | `lidHood` | Light to hooded upper lid fold | ±0.55 |
+| Eyes and lids | `innerEyeFold` | Exposed to hooded inner corner of the eye. Both lid edges follow the corner | 0 |
+| Eyes and lids | `lashWeight` | Lighter to stronger lash line, shorter to longer lashes | 0 |
+| Nose | `noseLength` | Shorter to longer nose below a fixed root | ±0.75 |
+| Nose | `noseProjection` | Less to more forward projection of the nose | ±0.80 |
+| Nose | `bridgeWidth` | Narrower to wider nasal bridge | ±0.70 |
+| Nose | `bridgeHeight` | Recessed to raised nasal root in profile | ±0.70 |
+| Nose | `noseHump` | Scooped to convex ridge above the tip | ±0.65 |
+| Nose | `tipAngle` | Downturned to upturned tip | ±0.68 |
+| Nose | `tipWidth` | Pointed to broad tip | ±0.68 |
+| Nose | `nostrilFlare` | Tucked to flared nostril wings. Strong flare also lowers the outer rim | ±0.65 |
+| Nose | `columella` | Higher to lower central tissue between the nostrils, with the nasal wings held in place | 0 |
+| Cheeks | `cheekProjection` | Flatter to more prominent cheekbones in profile | ±0.80 |
+| Cheeks | `cheekPadWidth` | Compact to broad cheek pads | ±0.70 |
+| Mouth and lips | `upperLipHeight` | Thinner to taller upper lip | ±0.63 |
+| Mouth and lips | `lowerLipHeight` | Thinner to taller lower lip | ±0.63 |
+| Mouth and lips | `cupidsBow` | Flatter to more defined peaks on the upper lip | ±0.60 |
+| Mouth and lips | `mouthLevel` | Lower to higher mouth | ±0.72 |
+| Mouth and lips | `philtrumDepth` | Shallow to deeper groove above the upper lip | ±0.55 |
+| Mouth and lips | `lipTint` | Muted to redder lip pigment, following the mouth corners | 0 |
+| Mouth and lips | `lipPress` | Fuller, relaxed lips to a thin, pressed mouth along the same contact line | 0 |
+| Chin | `chinTaper` | Broad to tapered lower chin | ±0.68 |
+| Chin | `chinPad` | Flat to rounded pad below the lower lip | ±0.68 |
+| Jaw | `jawSquareness` | Tapered to square lower face. The jaw angle widens and the lower edge flattens | 0 |
+| Jaw | `jawWidth` | Narrower to wider rear jaw, blending into the lower cheeks | ±0.85 |
+| Jaw | `jawCornerDepth` | Jaw angle closer to the ear to farther forward towards the chin | ±0.75 |
+| Jaw | `jawLineCurve` | Concave to convex lower jawline between chin and angle | ±0.68 |
+| Ears | `earHeight` | Shorter to taller ears | ±0.70 |
+| Ears | `earSpread` | Ears closer to the head to more prominent ears | ±0.65 |
+| Ears | `earLobe` | Shorter to longer earlobes | ±0.60 |
+| Under the chin | `submentalFullness` | Taut to fuller contour under the chin | ±0.62 |
+| Asymmetry | `noseOffset` | Nasal tip towards local −X to local +X | ±0.52 |
+| Asymmetry | `cornerSkew` | Higher mouth corner on the −X side to higher on the +X side | ±0.47 |
+| Asymmetry | `lidSkew` | Left-right asymmetry of upper lid opening, hood and brow | 0 |
+| Soft tissue | `jowlFullness` | Taut to fuller, lower jowls | ±0.65 |
+| Soft tissue | `nasolabialDepth` | Smoother to deeper folds from nose to mouth | ±0.56 |
+| Hair | `hairline` | Lower to higher hairline above the middle of the forehead | 0 |
+| Hair | `templeRecession` | Fuller to more open temples | 0 |
+| Hair | `hairVolume` | Flatter to fuller crown, with roots kept on the scalp | 0 |
+
+Choose a hairstyle first. Adjust **Hairline height** and **Temple recession** separately, then check **Crown volume** in profile. Longer locks can move farther than a buzz cut. The cap uses its fitted hairstyle while worn. Removing it restores your settings.
+
+For the lips, set the upper and lower heights, then adjust `cupidsBow`, `corners` and `cornerSkew`. The pigment and highlights follow the lip surface. Use `lipTint` to change the colour relative to the skin and `lipPress` for compression. At the older end of `age` the fold beside the nose gains relief.
+
+`CharacterPreset.Random(seed)` calls `Build.Random`. It samples the full body blend with more weight at either end, fits face sex and BMI to the body, and mixes the three MakeHuman bases. A blend of 0.5 or higher always selects a shaved face. The outfit draw is unchanged. Hair uses the expanded catalog and pigments use the updated palettes. Body measurements that depend on sex follow the new blend.
+
+Both profiles now start from the same MakeHuman HM08 morph blend. JSON saved by 1.0–1.3 still loads, but the same values can give a different-looking face and hair than in 1.3.0. Compare your characters after updating. The integer `shapeProfile` is retained for styling. `Build.Random` stores **1**. Examples and standalone `FaceSpec.Generate` results use **0**. Missing additions default to zero. Preserve the profile when saving a face.
+
+The extra controls follow the morphed landmarks. To adjust a nose in front view, use `nostrilFlare` to set the spread of the wings, then `columella` to move the centre of the nasal base up or down. Check `tipAngle` in profile. The forehead and cheek controls move the sides of the head while keeping the eye sockets in place. Moving the middle of the face shares vertical travel with the nose, mouth and chin. Widening a cheek distributes its volume across the pad. Adjacent vertices share changes along the jaw and cheeks. When the nose compresses, the inner rim turns away from the nostril floor. Inner lip surfaces stay separate while overlapping in the front view. All these adjustments run for manual edits and generated faces, without changing the stored control values or the seed sequence.
+
+`Build.Random` shifts the sampled values with `sex`. Higher blends favour a narrower jaw, a tapered chin, raised brows, a shorter nose and fuller lips. It reduces large mouth asymmetries, deep folds and pronounced signs of age. Changing the body blend afterwards moves the base shape while preserving your individual slider values.
+
+`FaceSpec.Generate(FaceSpec.Version, seed)` creates a standalone face with its own sex, BMI and styling. It keeps the original four hair choices and the seed sequence for the original fields. Both generators use a separate deterministic sequence for the extra controls and favour smaller edits to fine details. They soften taper when the temples and jaw already differ strongly in width. Build.Random also limits ear size when ear spread reinforces it. These sampling limits leave the full manual range available. Generating a seed again can change the result across versions. Save the whole preset to retain its parameter values.
+
+```csharp
+var preset = CharacterPreset.Example(0);
+preset.build.Face.faceBreadth = -0.35f;
+preset.build.Face.noseProjection = 0.45f;
+preset.build.Face.upperLipHeight = 0.25f;
+preset.build.Face.hairline = -0.3f;
+preset.build.Face.templeRecession = 0.4f;
+preset.build.Face.hairVolume = 0.5f;
+string characterJson = preset.ToJson();
+var saved = CharacterPreset.FromJson(characterJson);
+string faceJson = saved.build.Face.Serialize();
+FaceSpec face = FaceSpec.Load(faceJson);
+```
+
+These are the edited members inside `build.Face` in the saved JSON.
+
+```json
+{ "faceBreadth": -0.35, "noseProjection": 0.45, "upperLipHeight": 0.25,
+  "hairline": -0.3, "templeRecession": 0.4, "hairVolume": 0.5 }
+```
+
+For a standalone face, pass the complete object to `FaceSpec.Load`. It requires all 44 original fields and rejects unknown and duplicate keys. The extra fields are optional. Old version 1 faces and nested presets from 1.3.0 load with zeros for omitted additions. The earlier names `caucasian` and `asian` remain accepted for `european` and `eastAsian`. Loading saved data never regenerates a face from its seed. Update the managed package and all native plug-ins together.
 
 ## Lighting
 

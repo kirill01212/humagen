@@ -86,7 +86,8 @@ float3 Folds(float2 xy,float2 socket,float2 wing,float2 corner,float lip,float p
 {
     float side=xy.x<0?-1:1;
     float x=abs(xy.x),y=xy.y;
-    float age=.11+1.33*_Age, sideAge=age*(1+.14*sin(side*7+phase));
+    float age = .03 + .95 * pow(saturate(_Age), 1.30);
+    float sideAge = age*(1+.14*sin(side*7+phase));
     float2 d=float2(x-abs(socket.x),y-socket.y);
     float3 map=0;
     // Tear trough and two fine dynamic folds. Follow the orbital rim
@@ -95,7 +96,7 @@ float3 Folds(float2 xy,float2 socket,float2 wing,float2 corner,float lip,float p
     float2 arc=float2(.16-.024*d.x,1);
     float span=Gaussian(d.x+1,14);
     float wave=.19*sin(x*.82+phase)+.22*sin(x*.38+side);
-    Groove(map,tear+wave*.58,arc,1.65,(.19+.31*sideAge)*span);
+    Groove(map,tear+wave*.58,arc,1.65,(.06+.34*sideAge)*span);
     Groove(map,tear-2.31+.51*wave,arc,.48,.13*sideAge*span);
     Groove(map,tear+2.02+wave,arc,.46,.12*sideAge*Gaussian(d.x-2,10));
     // Supratarsal crease: a sharp fold over a broader shadow above the
@@ -103,8 +104,8 @@ float3 Folds(float2 xy,float2 socket,float2 wing,float2 corner,float lip,float p
     float open=1-_EyeMotion.z;
     float crease=d.y-(9.4+1.2*_Sex)+.015*d.x*d.x-.05*d.x+.25*wave;
     float creaseSpan=Gaussian(d.x+.5,11.5)*open;
-    Groove(map,crease,float2(.03*d.x-.05,1),.55,.46*creaseSpan);
-    Groove(map,crease+1.1,float2(.03*d.x-.05,1),1.8,.20*creaseSpan);
+    Groove(map,crease,float2(.03*d.x-.05,1),.55,.28*creaseSpan);
+    Groove(map,crease+1.1,float2(.03*d.x-.05,1),1.8,.13*creaseSpan);
     float temple=smoothstep(10,17,d.x)*smoothstep(34,18,d.x);
     [unroll] for(int j=0;j<3;j++){
         float angle=(j-1)*.29-.14+side*.036;
@@ -130,6 +131,9 @@ float3 Folds(float2 xy,float2 socket,float2 wing,float2 corner,float lip,float p
     float fold=x-abs(wing.x)-spread*t*(1.65-.65*t);
     float taperFold=smoothstep(0,.18,t)*smoothstep(1,.52,t);
     float strength=(.21+.45*sideAge)*taperFold;
+    // Older skin has a deeper fold at the alar attachment. Let it
+    // disappear before the corner, where the lip has its own crease.
+    strength*=1+1.62*smoothstep(.75,1,_Age)*Gaussian(t-.25,.14);
     Groove(map,fold,float2(1,slope),1.68+1.31*t,strength);
     Groove(map,fold+.16*wave,float2(1,slope),.47,strength*.21);
     Groove(map,fold-3.21-.36*wave,float2(1,slope),.62,strength*.15*age);
@@ -175,48 +179,55 @@ float4 FaceSkin(Varying i)
     float4 surface=tex2D(_DermalSurface,chart);
     float mask=i.detail.w;
     float3 tint=pigment/float3(.84,.65,.54);
-    tint*=.94+.06*tint;
-    tint=lerp(tint,clamp(tint,.80,1.11),mask*.63);
+    tint *= .94 + .06 * tint;
+    tint = lerp(tint, clamp(tint, .80, 1.11), mask * .63);
     float3 dye=i.color.rgb*lerp(1,tint,mask);
     dye*=lerp(NeckShade(i.jointRest),1,mask);
     float frontal=saturate(i.anatomy.z);
     float x=abs(p.x);
     float2 orbit=float2(x-abs(socket.x),p.y-socket.y);
     float h=p.y-1000*(_LipAxis-1.54)+1.31;
-    float span=x/max(12,abs(corner.x));
-    // Follow the relaxed arc between the two commissures. Moisture
-    // collects just under the contact line, not over the whole mouth.
-    float arch=.82*Gaussian(span-.33,.21);
-    float seam=h-arch-smoothstep(.42,.91,span)*(corner.y-1000*(_LipAxis-1.54)+1.28);
-    float lipWindow=smoothstep(.99,.68,span)*smoothstep(77,94,p.z);
-    float lip=lipWindow*smoothstep(10,6,abs(seam+.83));
+    float2 oral=LipChart(chart);
+    float span=abs(oral.y)/43;
+    float lower=smoothstep(-6,6,oral.x);
+    // The dip between the peaks of the upper lip and the taper
+    // towards each corner are part of the material, even in profile.
+    float bow=1.65*Gaussian(span-.30,.21);
+    float height=lerp(24.5+bow,26.1,lower);
+    float roll=oral.x/height;
+    float radius=roll*roll+span*span;
+    float lip=smoothstep(1.22,.74,radius);
+    float inner=smoothstep(.65,.30,radius);
+    float cornerWeight=smoothstep(.45,.95,span);
     float4 field=tex2D(_FaceField,i.anatomy.xy);
     float eyelid=frontal*Gaussian(orbit.x,16)*Gaussian(orbit.y,7.2);
     float underEye=frontal*Gaussian(orbit.x+2,18)*Gaussian(orbit.y+9,5.3);
-    float ao=lerp(1,surface.z,mask)*(1-.109*eyelid-.037*underEye);
+    float ao=lerp(1,surface.z,mask)*(1-.045*eyelid-.016*underEye);
     float forehead=smoothstep(.64,.78,i.anatomy.y);
-    float border=lip*smoothstep(.08,.62,field.r);
-    float moisture=border*(.13+.70*Gaussian(seam+3.7,2.9))*(1-.39*_Age);
+    float border=lip*(1-.73*cornerWeight);
+    float moisture=border*(.09+.34*lower)*(1-.39*_Age);
     float groove=frontal*Gaussian(h+12.4,3.1)*Gaussian(x,13.7);
-    float contact=Gaussian(seam,1.09)*smoothstep(1,.77,span)*smoothstep(76,92,p.z);
-    ao*=1-.179*groove-.27*contact;
+    float contact=inner*(1-.5*cornerWeight);
+    ao*=1-.179*groove-.31*contact;
     float nose=Gaussian(p.x,11)*Gaussian(p.y-wing.y-12,26);
     float malar=Gaussian(orbit.x-10,17)*Gaussian(orbit.y+18-.23*orbit.x,11);
     float bridge=Gaussian(x,15)*Gaussian(p.y-socket.y-14,14);
-    float oil=frontal*saturate(.24*field.a+.38*forehead+.48*malar+.58*nose+.34*bridge+.37*eyelid);
+    float oil = frontal * saturate(.20 * field.a + .19 * forehead + .36 * malar + .46 * nose + .28 * bridge + .32 * eyelid);
     float coverage=saturate((i.detail.z-5.25)*8);
     dye+=frontal*field.r*float3(.017,-.009,-.013);
     // The lower lid hollow is darker and slightly violet, not red.
-    dye*=1-eyelid*float3(.018,.053,.046)-underEye*float3(.040,.036,.010);
+    dye*=1-eyelid*float3(.006,.014,.012)-underEye*float3(.016,.014,.004);
     dye*=1-groove*float3(.042,.066,.045);
-    dye+=border*float3(.050,-.090,-.022-.012*_Freckle)*(1.07-.34*_Age);
-    dye*=1-.045*border*smoothstep(-1,4,seam);
-    // The lower vermilion is as red as the upper one; it only looks paler
-    // because it faces the sky. Keep its pigment under the highlight.
-    dye+=border*smoothstep(.5,-2.5,seam)*float3(.022,-.046,-.018);
+    // The broad lip tint on the vertices also reaches the surrounding
+    // skin. Confine the saturated part to the actual vermilion. Both
+    // lips share a pigment, with slightly greater density on the upper lip.
+    float lipTint=_LipBase.w;
+    float3 bloodTone=float3(.037,-.063,.024)+float3(.040,-.056,-.009)*lipTint;
+    float3 vermilion=_LipBase.rgb+bloodTone*(1.13-.32*lower)*(1-.19*_Age);
+    dye=lerp(dye,vermilion,.74*border);
     float brow=i.brow.y*smoothstep(1.22,.31,abs(i.brow.x))*smoothstep(58,47,abs(p.x));
-    dye=lerp(dye,dot(dye,float3(.299,.587,.114)),.6*brow)*(1-.85*brow);
-    float relief=1+dot((surface.xy-.5)*mask,i.fabricSkin.xy);
+    dye=lerp(dye,dot(dye,float3(.299,.587,.114)),.22*brow)*(1-.50*brow);
+    float relief = 1 + .55 * dot((surface.xy - .5) * mask, i.fabricSkin.xy);
     // Crossfade the projected neck grain into the facial relief.
     // Keep the mobile lid smoother than the cheek.
     // The moist slope of the lower lid margin has no pores or creases.
@@ -237,10 +248,10 @@ float4 FaceSkin(Varying i)
         float phase=19*_Freckle;
         ridges=Folds(p.xy,socket,wing,corner,border,phase)*frontal*i.color.a*(1-coverage);
         float broken=MaterialNoise(p.xy*.76+phase);
-        ridges*=.59+.72*broken;
+        ridges *= .82 + .28 * broken;
         // Haemoglobin and occlusion modulate both sides of the crease.
         float stain=clamp(ridges.z,-.075,.54);
-        dye*=1-stain*float3(.24,.34,.33);
+        dye *= 1 - stain * float3(.085, .115, .110);
         // A sparse population of individual pigment spots on top
         // of the lower-frequency colour variation. Keep each ellipse
         // wholly inside its own cell, with a different centre and tilt.
@@ -259,28 +270,30 @@ float4 FaceSkin(Varying i)
         // Vary the diameter and the density independently. Keep the
         // larger pigment islands sparse, with most over the malar crest.
         float region=saturate(.20+.88*malar+.41*nose-.44*lip-.65*eyelid-.45*underEye);
-        float freckling=saturate(.035+.22*malar+.043*nose+.085*_Age);
+        float freckleChance = smoothstep(.84, .97, _Freckle) * smoothstep(.42, .72, i.color.r);
+        float ageSpots = smoothstep(.45, .95, _Age) * .25;
+        float freckling = saturate(.006 + .022 * malar + .012 * _Age);
         float moles=pigmentSpot*smoothstep(1-freckling,1,chance);
-        dye*=1-frontal*fine*region*moles*float3(.29,.37,.39);
+        dye*=1-frontal*fine*region*moles*float3(.13,.17,.18);
         float islands=MaterialNoise(.074*spotUV.yx+phase*2);
         float spots=MaterialNoise(.29*spotUV+phase*.53+1.1*blood);
-        float freckles=region*(fleck*(.56+1.34*_Freckle)+
-            smoothstep(.80,.97,spots)*smoothstep(.39,.67,islands)*(.53+1.25*_Age));
+        float freckles = region * (fleck * .65 * freckleChance + smoothstep(.82, .97, spots) * smoothstep(.42, .70, islands) * ageSpots);
         float vessels=(MaterialNoise(.21*spotUV+.9*phase)-.5)*(.29+.86*malar+.47*nose);
-        dye*=1+frontal*fine*vessels*float3(.092,-.105,-.094);
-        dye+=frontal*fine*(blood*float3(.088,-.030,-.040)-freckles*float3(.086,.094,.076));
+        dye *= 1 + frontal * fine * vessels * float3(.020, -.020, -.018);
+        dye += frontal * fine * (blood * float3(.018, -.006, -.007) - freckles * float3(.042, .050, .045));
         float2 patchUV=i.rest.xy*(.091+.039*_Freckle)+_Freckle*78;
         float pad=tex2D(_SkinGrain,patchUV).w-.53;
         float pore=grain.w-.53;
-        float lines=field.g*(max(0,i.anatomy.w)+.72*border)*(1+.44*pad);
+        float ageLines = smoothstep(.18, .85, _Age);
+        float lines=field.g*(max(0,i.anatomy.w)*ageLines+.65*border)*(1+.15*pad);
         // Sparse pigment is independent of the grain and of the
         // wrinkle amplitude. Keep the forehead and chin less mottled.
         float cheek=field.r*frontal*(1-lip);
-        float speckle=(.023+.024*cheek)*pad*mask;
+        float speckle = (.005 + .006 * cheek) * pad * mask;
         // Pore pits and the cell pattern between them carry most of the
         // micro-contrast that separates skin from a smooth cast.
-        dye*=1+fine*(pore*(.27-.12*lip)+1.6*speckle-frontal*.21*lines);
-        dye+=frontal*fine*.023*pad*float3(.91,-.25,-.31);
+        dye*=1+fine*(pore*(.115-.045*lip)+1.6*speckle-frontal*.075*lines);
+        dye += frontal * fine * .004 * pad * float3(.91, -.25, -.31);
         float rough=1.14-.33*forehead+.14*cheek-.48*lip-.26*eyelid+.16*oil;
         float pores=grain.z-.76+.65*(coarse.z-.76);
         // Mesostructure. Single pores are far below a pixel even in close
@@ -293,12 +306,12 @@ float4 FaceSkin(Varying i)
         float4 meso=Pores(.15*i.rest+3.7*_Freckle,mesoSlope);
         float chin=frontal*Gaussian(x,21)*Gaussian(p.y-corner.y+23,13);
         float inner=frontal*Gaussian(x-24,13)*Gaussian(p.y-wing.y+4,17);
-        float zone=saturate(.26+.95*nose+.55*inner+.32*malar+.45*forehead+.38*chin+.25*bridge
+        float zone=saturate(.26+.95*nose+.55*inner+.58*malar+.45*forehead+.38*chin+.25*bridge
                             -.85*eyelid-.9*lip-.2*underEye)*(1-coverage);
         float pit=(meso.z-.76)+.55*(meso.w-.53);
-        gradient+=mesoSlope*(.78*zone);
-        pores+=1.05*zone*pit;
-        dye*=1+fine*zone*(.16*pit+.05*(meso.w-.53));
+        gradient += mesoSlope * (.22 * zone);
+        pores += .28 * zone * pit;
+        dye *= 1 + fine * zone * (.035 * pit + .012 * (meso.w - .53));
         // Micro-relief in the normal: every follicle opening tilts the
         // film around it, so a highlight breaks into glints beside the
         // pores instead of the pores printing as dark dots. The diffuse
@@ -306,16 +319,16 @@ float4 FaceSkin(Varying i)
         float3 microSlope;
         float4 micro=Micro(.7*i.rest+5.3*_Freckle,microSlope);
         float open=saturate(.75-micro.z);
-        tilt=microSlope*(fine*zone*4.2);
-        relief+=2.0*dot(tilt,i.fabricSkin.xyz);
-        ao*=1-.70*fine*zone*open;
-        dye*=1-fine*zone*open*float3(.16,.24,.22);
-        sheen=saturate(1-1.7*fine*zone*open)*(1+.9*zone*(micro.w-.5));
-        ao*=1+fine*(.23*pores-.11*frontal*lines)-.39*ridges.z;
-        relief+=1.6*fine*rough*dot(gradient,i.fabricSkin.xyz);
-        slope=gradient*fine*3.9;
-        cavity=1+fine*(2.36*pores+.78*pore-.72*frontal*lines)-1.39*ridges.z;
-        oil=saturate(oil+.26*pad+.16*pore);
+        tilt = microSlope * (fine * zone * 2.35);
+        relief += 1.05 * dot(tilt, i.fabricSkin.xyz);
+        ao *= 1 - .26 * fine * zone * open;
+        dye *= 1 - fine * zone * open * float3(.055, .058, .056);
+        sheen = saturate(1 - .38 * fine * zone * open) * (1 + .24 * zone * (micro.w - .5));
+        ao *= 1 + fine * (.095 * pores - .045 * frontal * lines) - .16 * ridges.z;
+        relief += .75 * fine * rough * dot(gradient, i.fabricSkin.xyz);
+        slope = gradient * fine * 1.80;
+        cavity = 1 + fine * (.52 * pores + .24 * pore - .22 * frontal * lines) - .42 * ridges.z;
+        oil = saturate(oil + .07 * pad + .05 * pore);
 
         // Short undercoat visible between the locks. Follow the
         // crown backwards, then turn down along the temples.
@@ -347,17 +360,25 @@ float4 FaceSkin(Varying i)
     // The tear trough also receives indirect light from the
     // malar plane. Keep the lower lid distinct from its broad shadow.
     irradiance+=i.irradiance.rgb*underEye*(.28-.16*_Age);
+    // Scattered light reaches the corners from adjacent skin.
+    float bounce=lip*(.075+.17*cornerWeight);
+    ao=lerp(ao,1,bounce);
+    localAO=lerp(localAO,1,bounce);
+    irradiance+=i.irradiance.rgb*(bounce+.41*lip*(1-lower));
+    float upperOrb=frontal*smoothstep(58,22,x)*smoothstep(4,14,x)
+        *smoothstep(2,10,orbit.y)*smoothstep(28,15,orbit.y)*smoothstep(-.05,-.62,head.y);
+    irradiance+=i.irradiance.rgb*float3(1.14,1.01,.93)*(.38*upperOrb);
     float3 lit=GammaToLinearSpace(saturate(dye))*irradiance;
     // Short red paths through capillary-rich areas remain visible
     // under the brow and at the transition to ambient sky light.
     float dermis=mask*(1-coverage)*smoothstep(1.56,1.61,i.jointRest.y);
-    lit*=lerp(1,float3(1.149,.986,.934),dermis);
+    lit *= lerp(1, float3(1.065, .992, .992), dermis);
     // Light scatters further in red than in green and blue. Fine relief
     // and pore occlusion therefore read mostly in the shorter wavelengths,
     // leaving a warm, translucent fill in the small shadows.
-    float3 grainShade=lerp(1,max(.45,relief),float3(.52,.86,1));
+    float3 grainShade = lerp(1, max(.72, relief), float3(.86, .94, 1));
     float poreShade=saturate(ao*localAO);
-    lit*=lerp(1,poreShade,float3(.80,.95,1))*grainShade;
+    lit *= lerp(1, poreShade, float3(.88, .96, 1)) * grainShade;
     slope.xy+=ridges.xy;
     slope+=tilt;
     float3 micro=right*slope.x+up*slope.y+forward*slope.z;
@@ -366,14 +387,14 @@ float4 FaceSkin(Varying i)
     // The film is tightest over the bone of the nose and loosest on the
     // cheek: a narrow broken streak on the bridge, soft glints beside it.
     float taut=frontal*(Gaussian(x,7)*Gaussian(p.y-socket.y+2,22)-.55*malar);
-    float polish=saturate(.82-.68*surface.w+.64*oil+.68*moisture+.24*slope.y+.22*taut+.35*margin);
-    float strength=saturate(.29+.95*oil+.81*moisture+.14*eyelid-.12*underEye+.45*margin);
+    float polish=saturate(.82-.68*surface.w+.64*oil+.68*moisture+.24*slope.y+.22*taut+.12*margin);
+    float strength=saturate(.29+.95*oil+.81*moisture+.14*eyelid-.12*underEye+.12*margin);
     float sun=SkinReflection(n,view,KeyDirection(),polish,i.color.a);
     // The sky opens above the horizon, producing a broken reflection
     // on the wet roll of the lower lip even when the sun is off-axis.
     float lift=2*dot(n,view)*n.y-view.y;
     float skyWindow=smoothstep(-.09+.10*taut,.48-.14*taut,lift);
-    float skyWeight=strength*(1.06+4.11*oil*skyWindow)+moisture*(.8+3.4*skyWindow)+margin*(.5+2.0*skyWindow);
+    float skyWeight=strength*(1.06+3.20*oil*skyWindow)+moisture*(.8+3.4*skyWindow)+margin*(.12+.35*skyWindow);
     float3 spec=i.normal*lerp(1,skyWeight,mask)+StudioKey*(i.jointNormal.w*sun*strength*visibility*1.39);
     lit+=spec*(1-.87*coverage)*(clamp(cavity,0,1.85)*sheen*saturate(ao*ao*localAO)*saturate(1-3*brow));
     return float4(lit,1);

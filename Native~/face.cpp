@@ -64,6 +64,7 @@ API int WLF_Eyes(Tailor *m) {
 API int WLF_Groom(Tailor *m, Sizes *sizes) {
     try {
         m->BuildLocks();
+        m->FitLocks();
         m->GroomCoordinates();
         int n = int(m->vertices.size());
         if (m->detail.size() != size_t(n) || m->anatomy.size() != size_t(n) || m->weights.size() != size_t(n) ||

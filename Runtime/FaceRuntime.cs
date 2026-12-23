@@ -122,6 +122,7 @@ namespace PapaNov.Humagen
             if(hairMaterial)hairMaterial.SetFloat("_HashedAlpha",hashedAlpha);
             int rgb=input.skinRGB;
             var skin=new Vector4((rgb>>16)/255f,((rgb>>8)&255)/255f,(rgb&255)/255f,1);
+            faceMaterial.SetVector("_LipBase",new Vector4(skin.x,skin.y,skin.z,input.lipTint));
             void Neck(Material m){
                 m.SetVector("_NeckSkin",skin);
                 m.SetFloat("_Freckle",freckle);

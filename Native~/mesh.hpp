@@ -51,11 +51,21 @@ struct Tailor {
         panels.reserve(8600);
         sources.reserve(4600);
     }
-#include "planes.inl"
+#include "features.inl"
 #include "skin.inl"
 #include "brows.inl"
 #include "eyes.inl"
 #include "hair.inl"
+#include "styles/04_BuzzCut.inl"
+#include "styles/05_Receding.inl"
+#include "styles/06_SidePart.inl"
+#include "styles/07_Pixie.inl"
+#include "styles/08_Bob.inl"
+#include "styles/09_LongWaves.inl"
+#include "styles/10_CurlyShag.inl"
+#include "styles/11_TightCoils.inl"
+#include "styles/12_TopBun.inl"
+#include "styles/13_TwinBraids.inl"
     void Eyes() {
         HumanEye(-1);
         HumanEye(1);

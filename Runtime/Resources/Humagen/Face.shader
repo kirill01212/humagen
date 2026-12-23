@@ -14,6 +14,7 @@ Shader "Humagen/Face"
         [HideInInspector] _Sex("Sex",Float)=0
         [HideInInspector] _Age("Age",Float)=0
         [HideInInspector] _Freckle("Freckle",Float)=0
+        [HideInInspector] _LipBase("Skin and lip tint",Vector)=(.76,.55,.44,0)
         [HideInInspector] _LipAxis("Lip axis",Float)=1.6
         [HideInInspector] _Curl("Curl",Float)=0
         [HideInInspector] _EyeMotion("Eye motion",Vector)=(0,0,0,0)
@@ -31,6 +32,7 @@ Shader "Humagen/Face"
         #include "StudioLighting.cginc"
         float _Sex, _Age, _LipAxis, _Curl, _HashedAlpha;
         #include "FigureNeck.cginc"
+        float4 _LipBase;
         float4 _EyeMotion, _Gaze, _Sockets, _Wings, _Corners;
         sampler2D _DermisChart;
         float3 _EyeRight, _EyeUp, _HeadCentre, _TailOffset;
@@ -71,6 +73,13 @@ Shader "Humagen/Face"
             centroid half4 diffusion:TEXCOORD11; // direct light weight, local shelter, moist lid margin
             centroid half2 brow:TEXCOORD10; // signed distance in half-widths, root density
         };
+        // The HM08 lip loops form an oval in the packed head atlas.
+        // U runs down the mouth, V across it. Unlike head-space heights,
+        // these coordinates follow the mucosa through lip and chin edits.
+        float2 LipChart(float2 uv)
+        {
+            return uv*float2(1024,1728)-float2(582,989.5);
+        }
         Varying SceneVertex(Varying o, Input v);
         Varying vert(Input v)
         {
@@ -110,9 +119,17 @@ Shader "Humagen/Face"
                 float exposureSky=lerp(.72,1.06,saturate(.55+.55*n.y));
                 float fill=lerp(.60,1.24,saturate(.46+.54*n.y));
                 exposureSky*=lerp(1,fill,mask);
+                float x=abs(v.anatomy.x);
+                float2 sock=v.anatomy.x<0?_Sockets.xy:_Sockets.zw;
+                float sockY=1.54+.001*sock.y;
+                float dyOrb=v.anatomy.y-sockY;
+                float downOrb=smoothstep(.04,.64,down);
+                float orbMask=smoothstep(.058,.022,x)*smoothstep(.003,.014,x)
+                    *smoothstep(.002,.010,dyOrb)*smoothstep(.029,.016,dyOrb)
+                    *smoothstep(.048,.082,v.anatomy.z)*mask*downOrb;
+                exposureSky=lerp(exposureSky,max(exposureSky,.96),.82*orbMask);
                 float3 light=sky*exposureSky*lerp(1,float3(1.35,1.021,.915),mask*(1-wrap));
                 light+=StudioKey*float3(.061,.026,.014)*rim*rim*saturate(-facing)*(1-.96*shelter);
-                float x=abs(v.anatomy.x);
                 float thin=smoothstep(.064,.078,x)+.5*smoothstep(.102,.123,v.anatomy.z);
                 // Thin cartilage glows red when the sun is behind it; part of
                 // that light still reaches a viewer standing to the side.
@@ -122,17 +139,22 @@ Shader "Humagen/Face"
                 light+=StudioKey*float3(.21,.066,.026)*mask*ear*(.25+.75*behind)*
                     saturate(.32-facing);
                 float cavity=lerp(1,.10+.90*v.anatomy.w,mask);
+                // The baked accessibility already includes the lip return.
+                // Avoid counting it at full strength again in SkinTransport.
+                float2 oral=LipChart(v.detail.xy)/float2(25,43);
+                float lipRim=smoothstep(1.40,.68,dot(oral,oral));
+                cavity=lerp(cavity,1,lipRim*(.20+.29*smoothstep(.3,.85,abs(oral.y))));
                 // Tailor.LidMargins marks the moist slope of the lower lid in
                 // alpha. It faces the open sky, unlike the wall behind it.
                 float moist=saturate((61./255-v.color.a)*(255./7));
-                cavity=lerp(cavity,max(cavity,.70),moist*smoothstep(.3,.5,v.anatomy.w));
+                cavity=lerp(cavity,max(cavity,.42),.30*moist*smoothstep(.3,.5,v.anatomy.w));
                 // Retain ambient sky between the brow ridge and nose.
                 // The aperture shader still occludes the upper sclera.
-                float medial=smoothstep(.036,.015,x)*smoothstep(.006,.015,x)
+                float medial=smoothstep(.044,.016,x)*smoothstep(.006,.015,x)
                     *smoothstep(1.644,1.665,v.anatomy.y)*smoothstep(1.693,1.674,v.anatomy.y)
                     *smoothstep(.045,.076,v.anatomy.z);
                 o.diffusion=half4(exposureSky*cavity,shelter,moist,0);
-                o.irradiance=half4(light*cavity+sky*(.24*medial),direct);
+                o.irradiance=half4(light*cavity+sky*(.16*medial)+sky*float3(1.16,1.01,.93)*(.40*orbMask),direct);
                 float ppm=.0005*abs(UNITY_MATRIX_P._m11)*_ScreenParams.y/max(.001,o.clip.w);
                 float frontal=smoothstep(.040,.083,v.anatomy.z)*mask;
                 float high=smoothstep(1.675,1.697,v.anatomy.y);
@@ -161,7 +183,6 @@ Shader "Humagen/Face"
                 float3 localUp=UnityObjectToWorldDir(_EyeUp);
                 float3 incoming=float3(dot(localRight,sun),dot(localUp,sun),dot(cross(localRight,localUp),sun));
                 o.fabricSkin=half4(incoming*(.36+.24*direct),0);
-                o.color.rgb+=high*frontal*(1-saturate(-v.surfaceData.z))*float3(-.012,.007,.013);
                 o.color.a=smoothstep(.49,.82,ppm);
                 float root=max(saturate(-v.surfaceData.z),smoothstep(1.691,1.721,v.anatomy.y)*(1-smoothstep(.15,.49,v.color.r)));
                 float exposure=(1-.96*shelter)*(1-.94*root)*cavity*cavity;
@@ -226,7 +247,8 @@ Shader "Humagen/Face"
                 o.color.a=visible*thin;
                 if(abs(v.detail.z-8)<.05 && v.anatomy.w>=0)o.color.a*=v.color.a;
                 if(isShell)o.color.a=v.color.a;
-                if(visible<=0){o.clip=float4(0,0,0,1);return SceneVertex(o,v);}
+                // Visibility can vary along a curved ribbon. Let coverage
+                // fade it out without stretching a triangle to screen centre.
                 // Evaluate indirect light once per strip vertex.
                 float diffuse=saturate(dot(axis,KeyDirection()));
                 float3 sky=StudioFill(axis);
@@ -416,9 +438,9 @@ Shader "Humagen/Face"
                     float bead=smoothstep(.34,.62,MaterialNoise(float2(u*33+i.anatomy.x*7.3,_Freckle*40)));
                     float film=i.detail.w*(1-blink)*exp(-11*filmOffset*filmOffset)*(.10+.90*bead);
                     float3 reflected=StudioFill(float3(0,1,0))*float3(1.34,1,.84);
-                    float3 light=reflected*(.06+.22*pool+.36*bead)+StudioKey*.008*pool*bead;
+                    float3 light=0.45*(reflected*(.06+.22*pool+.36*bead)+StudioKey*.008*pool*bead);
                     clip(film-.14);
-                    return StudioOutput(float4(light,saturate(film*(.40+.30*pool))));
+                    return StudioOutput(float4(light,saturate(film*(.22+.18*pool))));
                 }
                 // Ray/sphere intersection in iris radii. The proxy only
                 // bounds the aperture: tracing a ray from either layer
@@ -466,16 +488,16 @@ Shader "Humagen/Face"
                 // the frill of the collarette.
                 float luma=dot(albedo,float3(.299,.587,.114));
                 float3 iris=lerp(albedo,luma,.40)*1.20;
-                iris*=max(.28,.90+1.25*strand)*
+                iris*=max(.38,.93+.80*strand)*
                     (1-.10*smoothstep(.55,.85,crypt)*smoothstep(collarette,collarette+.2,r));
-                iris*=1+.26*exp(-70*(r-collarette)*(r-collarette));
+                iris*=1+.16*exp(-70*(r-collarette)*(r-collarette));
                 float pupillary=smoothstep(collarette+.09,collarette-.09,r);
                 iris=lerp(iris,iris*float3(1.50,1.20,.80)+float3(.05,.03,.008),pupillary*(.50+.40*(1-luma*2.2)));
                 // A daylight pupil.
                 float stop=.315+.045*_Freckle-.022*_Age;
                 iris=lerp(float3(.014,.011,.011),iris,smoothstep(stop-.040,stop+.045,r));
                 float edge=r+.07*strand;
-                iris*=1-.66*smoothstep(.83,1.0,edge);
+                iris*=1-.54*smoothstep(.80,1.0,edge);
                 // Light gathers on the lower iris opposite the upper lid.
                 float lightSide=dot(KeyDirection(),lateral)*pupil.x;
                 iris*=.87-.13*pupil.y+.11*lightSide;
@@ -484,7 +506,7 @@ Shader "Humagen/Face"
                 // Refracted sunlight is concentrated on the far wall
                 // of the iris. Keep the pupil and the limbus dark.
                 float ring=smoothstep(stop,stop+.12,r)*smoothstep(1,.75,r);
-                iris+=float3(.057,.040,.020)*irisLight*(.70+1.2*strand)*ring;
+                iris+=float3(.036,.025,.013)*irisLight*(.70+1.2*strand)*ring;
                 // The iris is recessed behind the wet film. Attenuate
                 // grazing rays inside the limbus as the head turns.
                 iris*=1+.13*ring*irisLight;
@@ -509,9 +531,9 @@ Shader "Humagen/Face"
                 // The upper lid and its lashes shade the top of the globe: a
                 // soft penumbra a few millimetres deep that follows the sun,
                 // over a narrow contact shadow under the margin itself.
-                ao=lerp(.17,1,smoothstep(.25,5.3,shadow));
-                ao*=lerp(.70,1,smoothstep(0,1.15,upper));
-                ao*=lerp(.72,1,smoothstep(0,1.5,lower))*(1-.40*corner);
+                ao=lerp(.12,1,smoothstep(.20,5.8,shadow));
+                ao*=lerp(.52,1,smoothstep(0,1.75,upper));
+                ao*=lerp(.76,1,smoothstep(0,1.35,lower))*(1-.40*corner);
                 ao*=1-oblique*(.42+.28*corner);
                 // The front cap is the tear film. Follow its moving lower
                 // margin in mm and filter the thin meniscus at distance.

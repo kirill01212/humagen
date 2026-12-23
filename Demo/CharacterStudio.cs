@@ -313,15 +313,15 @@ namespace PapaNov.Humagen
         void Caption(float y,string value) =>
             Text(new Rect(Inset,y,Inner,24),value,13,Sub,true);
 
-        float Slider(float y, string title, float value, float lo, float hi, string display, out bool changed)
+        float Slider(float y, string title, float value, float lo, float hi, string display, out bool changed, float left=Inset)
         {
-            Text(new Rect(Inset,y,190,24), title,16,Paper);
-            Text(new Rect(Inset+190,y,Inner-190,24),display,16,Accent,true,TextAnchor.MiddleRight);
-            var track = new Rect(Inset,y+27,Inner,20);
+            Text(new Rect(left,y,190,24), title,16,Paper);
+            Text(new Rect(left+190,y,Inner-190,24),display,16,Accent,true,TextAnchor.MiddleRight);
+            var track = new Rect(left,y+27,Inner,20);
             var a = Event.current;
             int id = GUIUtility.GetControlID(FocusType.Passive,track);
             float next = value;
-            if (a.type == EventType.MouseDown && a.button == 0 && track.Contains(a.mousePosition))
+            if (GUI.enabled && a.type == EventType.MouseDown && a.button == 0 && track.Contains(a.mousePosition))
                 GUIUtility.hotControl = id;
             if (GUIUtility.hotControl == id && (a.type == EventType.MouseDown ||
                 a.type == EventType.MouseDrag || a.type == EventType.MouseUp))
@@ -331,16 +331,16 @@ namespace PapaNov.Humagen
                 a.Use();
             }
             float x = 6 + Mathf.InverseLerp(lo,hi,next)*(Inner-12);
-            Fill(new Rect(Inset,y+35,Inner,3),Line);
-            Fill(new Rect(Inset,y+35,x,3),Accent);
-            Fill(new Rect(Inset+x-6,y+30,12,13),Accent);
+            Fill(new Rect(left,y+35,Inner,3),Line);
+            Fill(new Rect(left,y+35,x,3),Accent);
+            Fill(new Rect(left+x-6,y+30,12,13),Accent);
             changed = value != next;
             return next;
         }
 
-        void Parameter(float y, string title, ref float value, float lo=0, float hi=1)
+        void Parameter(float y, string title, ref float value, float lo=0, float hi=1, float left=Inset)
         {
-            value = Slider(y,title,value,lo,hi,value.ToString("0.00"),out bool changed);
+            value = Slider(y,title,value,lo,hi,value.ToString("0.00"),out bool changed, left);
             dirty |= changed;
         }
 
@@ -363,15 +363,37 @@ namespace PapaNov.Humagen
             if (shoulder != b.Delta[Measure.Shoulders]) b.Delta[Measure.Shoulders] = shoulder;
         }
 
+        readonly FacePanel facePanel = new();
+
         void FaceControls()
         {
+            float FaceSlider(Rect row, string title, float value, float min)
+            {
+                Parameter(row.y, title, ref value, min, 1, row.x);
+                return value;
+            }
+            if (facePanel.Draw(new Rect(Inset, 174, Inner + 22, 326), 56, ref draft.build.Face,
+                (r, text, on) => Button(r, text, on), FaceSlider))
+            {
+                dirty = true;
+                // Preview on the existing figure. Apply records one history
+                // entry on release, also when a body fit is still pending.
+                if (GUIUtility.hotControl != 0)
+                    draft.TryUpdateFace(figures[selected], displayed[selected]);
+            }
+
             ref var f = ref draft.build.Face;
-            Parameter(198,"Age",ref f.age);
-            Parameter(254,"Jaw width",ref f.jaw,-1,1);
-            Parameter(310,"Cheekbones",ref f.cheekbones,-1,1);
-            Parameter(366,"Nose width",ref f.noseWidth,-1,1);
-            Parameter(422,"Eye spacing",ref f.eyeSpacing,-1,1);
-            Parameter(478,"Lip volume",ref f.lips,-1,1);
+            Text(new Rect(Inset,500,52,30),"Hair",16,Paper);
+            const int count = (int)HairStyle.TwinBraids + 1;
+            int hair = (int)f.hair;
+            if (Button(new Rect(Inset+56,500,34,30),"<")) hair = (hair + count - 1) % count;
+            if (Button(new Rect(Inset+Inner-34,500,34,30),">")) hair = (hair + 1) % count;
+            Text(new Rect(Inset+94,500,Inner-132,30),((HairStyle)hair).ToString(),16,Accent,true,TextAnchor.MiddleCenter);
+            if (hair != (int)f.hair)
+            {
+                f.hair = (HairStyle)hair;
+                dirty = true;
+            }
         }
 
         void OutfitControls()

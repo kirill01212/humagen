@@ -4,6 +4,30 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-24
+
+### Added
+- **54 face controls.** New optional `FaceSpec` fields in 14 groups: head shape, forehead, brows, eyes and lids, nose, cheeks, mouth and lips, chin, jaw, ears, under the chin, asymmetry, soft tissue and hair. Each accepts −1 to +1 with 0 as neutral. Together with the 32 original controls a face now has 86 controls. 40 of the new fields are sampled by `Build.Random` and `FaceSpec.Generate`; 14 are manual and stay at zero.
+- **Grouped Face tab** in **Window > Humagen** and the Demo Studio: six quick controls, 14 collapsible groups, reset per control and per group, and a live preview while dragging.
+- **Ten hairstyles** (`HairStyle` 4–13): `BuzzCut`, `Receding`, `SidePart`, `Pixie`, `Bob`, `LongWaves`, `CurlyShag`, `TightCoils`, `TopBun` and `TwinBraids`. All 14 styles work on any character, and the **Hair** arrows in both Face tabs cycle through them.
+- **Hairline height, temple recession and crown volume** (`hairline`, `templeRecession`, `hairVolume`) for every hairstyle.
+- `FaceShapeTests`, `ClassicHairTests` and `GarmentTemplateTests` (205 EditMode tests in the UPM package; 215 EditMode and 13 Authoring tests in the integration project).
+
+### Changed
+- **New face base.** All faces start from one MakeHuman HM08 morph blend, with reworked eyelids, lashes, brows, lips, nostrils, ears and jaw, and more even skin tone on the face and neck. **Saved presets load, but the same preset gives a different-looking face than in 1.3.0.**
+- **`CharacterPreset.Random(seed)`, `Build.Random` and `FaceSpec.Generate` return a different person for the same seed.** `Build.Random` samples the full body blend, matches the face to the body, mixes the three MakeHuman bases, and draws from all 14 hairstyles and updated skin, hair and iris colours. The outfit for a seed is unchanged. Save the preset JSON to keep a character across versions.
+- `Crop`, `Quiff`, `Curls` and `Ponytail` keep their 1.3.0 card layout and are fitted to the new head, between the skin, the ears and the cap.
+- **Garments are reused for head-only edits.** Rebuilding a character after changing only the hairstyle, `hairline`, `templeRecession`, `hairVolume`, `browThickness`, `browPeak` or `lidSkew` reuses the fitted clothing instead of cutting it again.
+- The native face record grew from 176 to 396 bytes. The first 176 bytes are unchanged. Update the scripts and all native plug-ins together.
+
+### Fixed
+- Negative `foreheadWidth` no longer leaves a hollow at the upper temples.
+- `Native~/README.md` lists the correct SHA-256 of the shipped Linux and WebGL libraries.
+
+### Known limitations
+- Extreme combinations of the forehead, temple and face shape controls can still leave a hollow of about 1.5 mm at the side of the upper forehead.
+- On some heads single locks touch or pass through the ear, most visibly with `Ponytail`. This was already the case in 1.3.0.
+
 ## [1.3.0] - 2026-12-20
 
 ### Added

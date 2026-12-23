@@ -26,6 +26,7 @@ namespace PapaNov.Humagen.Editor
         [NonSerialized] CharacterPreview preview;
         [NonSerialized] float lift, yaw;
         [NonSerialized] bool pending;
+        [NonSerialized] string previewJson;
         [NonSerialized] string message, previewError;
         [NonSerialized] bool warning;
         [NonSerialized] double expiration;
@@ -99,6 +100,7 @@ namespace PapaNov.Humagen.Editor
             draft = CharacterPreset.FromJson(presetJson);
             lift = armLift;
             yaw = rotation;
+            previewJson = null;
             pending = false;
             previewError = message = null;
             Repaint();
@@ -107,6 +109,7 @@ namespace PapaNov.Humagen.Editor
         void Commit(string action)
         {
             var json = draft.ToJson();
+            previewJson = null;
             pending = false;
             if (presetJson == json && armLift == lift && rotation == yaw) return;
             Undo.RecordObject(this, action);
@@ -215,7 +218,7 @@ namespace PapaNov.Humagen.Editor
             int id = GUIUtility.GetControlID(FocusType.Keyboard, track);
             var e = Event.current;
             var type = e.GetTypeForControl(id);
-            bool hover = track.Contains(e.mousePosition);
+            bool hover = GUI.enabled && track.Contains(e.mousePosition);
             EditorGUIUtility.AddCursorRect(track, MouseCursor.SlideArrow);
             if (type == EventType.MouseDown && e.button == 0 && hover)
                 GUIUtility.hotControl = GUIUtility.keyboardControl = id;
@@ -269,20 +272,39 @@ namespace PapaNov.Humagen.Editor
             if (width != b.Delta[Measure.Shoulders]) b.Delta[Measure.Shoulders] = width;
         }
 
+        readonly FacePanel facePanel = new();
+
         void Face(Rect row)
         {
+            var view = new Rect(row.x, row.y - 18, row.width + 22, 294);
+            if (facePanel.Draw(view, 50, ref draft.build.Face,
+                (r, text, on) => Button(r, text, on),
+                (r, label, value, min) => Slider(r, label, value, min)))
+            {
+                pending = true;
+                // Keep the serialized preset unchanged until the drag ends.
+                if (GUIUtility.hotControl != 0)
+                {
+                    previewJson = draft.ToJson();
+                    Repaint();
+                }
+            }
+
             ref var f = ref draft.build.Face;
-            f.age = Slider(row, "Age", f.age);
-            row.y += 50;
-            f.jaw = Slider(row, "Jaw width", f.jaw, -1, 1);
-            row.y += 50;
-            f.cheekbones = Slider(row, "Cheekbones", f.cheekbones, -1, 1);
-            row.y += 50;
-            f.noseWidth = Slider(row, "Nose width", f.noseWidth, -1, 1);
-            row.y += 50;
-            f.eyeSpacing = Slider(row, "Eye spacing", f.eyeSpacing, -1, 1);
-            row.y += 50;
-            f.lips = Slider(row, "Lip volume", f.lips, -1, 1);
+            row.y += 274;
+            row.height = 30;
+            Text(new Rect(row.x, row.y, 52, row.height), "Hair", Paper);
+            const int count = (int)HairStyle.TwinBraids + 1;
+            int hair = (int)f.hair;
+            if (Button(new Rect(row.x + 56, row.y, 34, row.height), "<")) hair = (hair + count - 1) % count;
+            if (Button(new Rect(row.xMax - 34, row.y, 34, row.height), ">")) hair = (hair + 1) % count;
+            Text(new Rect(row.x + 94, row.y, row.width - 132, row.height), ((HairStyle)hair).ToString(),
+                Accent, 14, true, TextAnchor.MiddleCenter);
+            if (hair != (int)f.hair)
+            {
+                f.hair = (HairStyle)hair;
+                pending = true;
+            }
         }
 
         int CurrentOutfit()
@@ -455,7 +477,7 @@ namespace PapaNov.Humagen.Editor
                 try
                 {
                     preview ??= new CharacterPreview();
-                    var texture = preview.Render(viewport, presetJson, armLift, yaw, view == 1);
+                    var texture = preview.Render(viewport, previewJson ?? presetJson, armLift, yaw, view == 1);
                     EditorGUI.DrawPreviewTexture(viewport, texture, null, ScaleMode.StretchToFill);
                 }
                 catch (Exception problem)
