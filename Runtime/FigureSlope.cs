@@ -336,6 +336,9 @@ namespace PapaNov.Humagen
                 // the transpose of its derivative with respect to b.
                 static V Carry(V n,V a,V b)
                 {
+                    // An unchanged normal must give exactly the identity. Even
+                    // a.Unit.Dot(a.Unit) can differ from one by a rounding bit.
+                    if (a.x==b.x && a.y==b.y && a.z==b.z) return n;
                     double c=a.Dot(b);
                     if (c<=-1+1e-12) throw new InvalidOperationException("Antipodal area normals");
                     var k=a.Cross(b);
@@ -471,7 +474,7 @@ namespace PapaNov.Humagen
                 }
 
                 // Reverse differentiation touches only the corner one-rings.
-                void Linearize(Row row,double[] displacement)
+                double Linearize(Row row,double[] displacement)
                 {
                     row.Clear();
                     var r=row.pose;
@@ -512,6 +515,27 @@ namespace PapaNov.Humagen
                         }
                     }
                     row.rhs=row.Dot(displacement)-slack;
+                    return slack;
+                }
+
+                // At zero slack, if every permitted coordinate change can
+                // only decrease the linearized constraint, each contributing
+                // bound is an equality for this step. Use independent axes
+                // in the Gram matrix and keep checking the original rows.
+                void ImpliedBounds(Row row,double[] x,List<Row> equalities)
+                {
+                    foreach (int i in row.support)
+                    {
+                        double g=row.gradient[i];
+                        if ((g<0 && x[i]!=0) || (g>0 && x[i]!=upper[i])) return;
+                    }
+                    foreach (int i in row.support)
+                    {
+                        if (row.gradient[i]==0) continue;
+                        // AddConstraints stores the lower/upper pairs first.
+                        var bound=rows[2*i+(x[i]==0?0:1)];
+                        if (!equalities.Contains(bound)) equalities.Add(bound);
+                    }
                 }
 
                 // Budget only the rounding of the final channel, blend and
@@ -638,7 +662,7 @@ namespace PapaNov.Humagen
 
                 // Project the target onto all linearized constraints in the
                 // graph metric. Only active rows enter the dense dual system.
-                IEnumerable<string> Project(double[] y)
+                IEnumerable<string> Project(double[] y,List<Row> equalities)
                 {
                     var active=new List<Row>();
                     var basis=new List<double[]>();
@@ -647,17 +671,23 @@ namespace PapaNov.Humagen
                     for (int iteration=0;iteration<2*n;iteration++)
                     {
                         if ((iteration&7)==0) yield return "Shoulder projection";
-                        Row next=null; double worst=1e-10;
-                        foreach (var row in rows)
+                        Row next=null;
+                        if (iteration<equalities.Count) next=equalities[iteration];
+                        else
                         {
-                            double gap=row.rhs-row.Dot(y);
-                            if (gap>worst) { next=row; worst=gap; }
+                            double worst=1e-10;
+                            foreach (var row in rows)
+                            {
+                                double gap=row.rhs-row.Dot(y);
+                                if (gap>worst) { next=row; worst=gap; }
+                            }
                         }
                         if (next==null) yield break;
                         if (active.Contains(next)) break;
                         var v=(double[])next.gradient.Clone();
                         Substitute(metric,v);
                         basis.Add(v); active.Add(next); multipliers.Add(0);
+                        if (active.Count<equalities.Count) continue;
                         while (active.Count!=0)
                         {
                             int count=active.Count;
@@ -669,7 +699,8 @@ namespace PapaNov.Humagen
                             }
                             Factor(gram); Substitute(gram,lambda);
                             int drop=-1; double step=1;
-                            for (int i=0;i<count;i++)
+                            // Equality multipliers can have either sign.
+                            for (int i=equalities.Count;i<count;i++)
                             {
                                 if (lambda[i]>=0) continue;
                                 double t=multipliers[i]/(multipliers[i]-lambda[i]);
@@ -682,6 +713,13 @@ namespace PapaNov.Humagen
                         Array.Clear(y,0,n);
                         for (int i=0;i<active.Count;i++)
                             for (int j=0;j<n;j++) y[j]+=multipliers[i]*basis[i][j];
+                        // Represent the exact box face even after cancellation
+                        // in the dual sum. Bound rows have a single +/-1 entry.
+                        foreach (var bound in equalities)
+                        {
+                            int j=bound.support[0];
+                            y[j]=bound.gradient[j]*bound.rhs;
+                        }
                     }
                     throw new InvalidOperationException("Projection did not converge");
                 }
@@ -689,18 +727,20 @@ namespace PapaNov.Humagen
                 IEnumerable<string> Solve(double[] x)
                 {
                     var d=new double[x.Length];
+                    var equalities=new List<Row>();
                     for (int step=0;step<100;step++)
                     {
                         Evaluate(x,false);
+                        equalities.Clear();
                         for (int i=0;i<x.Length;i++) d[i]=x[i]-target[i];
                         int count=0;
                         foreach (var row in rows)
                         {
                             if ((count++&127)==0) yield return "Shoulder constraints";
-                            if (row.pose!=null) Linearize(row,d);
+                            if (row.pose!=null && Linearize(row,d)==0) ImpliedBounds(row,x,equalities);
                         }
                         var y=new double[x.Length];
-                        foreach (var stage in Project(y)) yield return stage;
+                        foreach (var stage in Project(y,equalities)) yield return stage;
                         double change=0;
                         for (int i=0;i<x.Length;i++)
                         {
