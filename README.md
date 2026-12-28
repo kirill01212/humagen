@@ -6,7 +6,7 @@ Humagen is a free, open-source procedural character generator for Unity 6. It cr
 
 Describe a person with physical measurements, shape the face, pick a hairstyle and an outfit, and the kit builds skinned, rigged meshes with clothing fitted to that exact body. It works in Play mode, in an Edit Mode window and in player builds.
 
-**[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (WebGL, about 54 MB download, desktop browser with WebGL 2 recommended).
+**[Try the browser demo](https://papanov.dev/demo/)** on the [Papa NOV studio site](https://papanov.dev/) (desktop browser with WebGL 2 recommended).
 
 **[See examples on the Humagen page](https://papanov.dev/humagen/)**: characters built from JSON presets that an AI assistant wrote from one-sentence requests, with the presets shown next to the renders.
 
@@ -24,6 +24,7 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 - **Clothing that fits.** Procedural garment patterns are cut and relaxed on each body: everyday wear, field uniform with plate carrier, thermal base layer, wetsuit, life vest and more. Layers are fitted against the body and each other to avoid clipping; the fit follows the arm pose.
 - **Edit Mode window.** *Window > Humagen*: edit body, face and outfit, undo/redo, random characters, save and load JSON presets.
 - **Unity Humanoid.** Every character gets a Humanoid Avatar, so standard Mecanim clips play on it.
+- **Arm movements.** Play a palms-up curl or a wide-grip pull-up in Studio and sample the same poses in your game. Shoulder, arm and sleeve shapes follow the skeleton.
 - **Articulated hands and fingers.** Anatomical phalanges, joint creases and fingernails, all 47 Humanoid bones including the 30 finger bones, and a procedural hand gesture API (`Relaxed` / `Fist` / `Grip` / `Point`).
 - **Export.** Prefab with all generated meshes and materials, or FBX through Unity's FBX Exporter. Prefabs compress meshes and make them non-readable by default to save memory; `CharacterExport.ExportPrefab(preset, path, keepMeshesReadable: true)` or **Export > Prefab (readable meshes)…** keeps them readable. `ExportFbx` writes a binary FBX file.
 - **Demo studio.** A Play mode scene with four editable characters, camera framings and drag-to-rotate. The same scene is the browser demo.
@@ -44,35 +45,31 @@ Describe a person with physical measurements, shape the face, pick a hairstyle a
 - Unity **6000.3.29f1** or a later 6000.x release (developed and tested with 6000.3.29f1).
 - Built-in Render Pipeline or Universal Render Pipeline 17.3.
 - Desktop editor and players: Linux x86-64 (tested, glibc 2.27+), Windows x64 and macOS Intel/Apple Silicon (native binaries included, not yet tested in Unity on those systems).
-- WebGL: works in the browser demo build; see [Limitations](#limitations).
+- WebGL 2 is the target for the browser demo. See [Limitations](#limitations).
 - Modules: IMGUI and JSON Serialization (installed automatically). Animation is optional and enables the Humanoid API. FBX export needs `com.unity.formats.fbx` 5.0+.
 - Installing from a git URL needs [Git](https://git-scm.com/) on your PATH.
 
 ## Installation
 
-### Option A: Unity Package Manager (git URL)
+### Unity Package Manager
 
-1. Open **Window > Package Management > Package Manager**.
-2. Click **+ > Install package from git URL...**
-3. Enter `https://github.com/kirill01212/humagen.git` and click **Install**.
+For a local checkout, open **Window > Package Management > Package Manager**, choose **+ > Install package from disk...** and select Humagen's `package.json`. For Git, use **Install package from git URL...** with `https://github.com/kirill01212/humagen.git`. To pin a revision, append `#` and a published tag or commit listed in the repository. Check the installed version in Package Manager.
 
-To pin a version, append a tag: `https://github.com/kirill01212/humagen.git#v1.4.0`. Or add the line to `Packages/manifest.json`:
+Select **Humagen > Samples > Demo Studio > Import**. For 1.5.0, open `Assets/Samples/Humagen/1.5.0/Demo Studio/Studio.unity`.
 
-```json
-"com.papanov.humagen": "https://github.com/kirill01212/humagen.git#v1.4.0"
-```
+### Unity asset package
 
-The package appears as **Humagen** under *Packages*. To get the demo scene, select **Humagen** in the Package Manager, open the **Samples** tab and click **Import** next to **Demo Studio**. The scene is then `Assets/Samples/Humagen/1.4.0/Demo Studio/Studio.unity`.
+With `Humagen-1.5.0.unitypackage`, choose **Assets > Import Package > Custom Package...** and import everything. Open `Assets/PapaNov/Humagen/Demo/Studio.unity`. For published builds, see [Releases](https://github.com/kirill01212/humagen/releases).
 
-### Option B: .unitypackage
+### OpenUPM
 
-Download `Humagen-<version>.unitypackage` from the [Releases](https://github.com/kirill01212/humagen/releases) page and choose **Assets > Import Package > Custom Package...**. Import everything. The kit lands in `Assets/PapaNov/Humagen`, the demo scene is `Assets/PapaNov/Humagen/Demo/Studio.unity`.
+Check the versions listed on [OpenUPM](https://openupm.com/packages/com.papanov.humagen/). To install the registry version with [openupm-cli](https://github.com/openupm/openupm-cli), run `openupm add com.papanov.humagen` in the project folder.
 
-### Option C: OpenUPM
+### Updating from 1.4.0
 
-The package is also published on the [OpenUPM registry](https://openupm.com/packages/com.papanov.humagen/) as `com.papanov.humagen`. With [openupm-cli](https://github.com/openupm/openupm-cli), run `openupm add com.papanov.humagen` in the project folder, or add the scoped registry as shown on the package page.
+Use one installation method per project. Back up preset JSON and any changes to imported samples. Update the UPM dependency and import the new sample, or import the complete asset package over the previous version. Restart Unity after updating native libraries.
 
-Use one installation method per project.
+Saved presets still load. Face controls, hair and joint indices carry over. Check shoulders, elbows and sleeves in your own poses after regenerating a character. Existing prefab and FBX meshes stay as exported. Re-export to pick up the new shapes.
 
 ### Updating from 1.3.0 or earlier
 
@@ -118,6 +115,20 @@ figure.AnimateHands(Time.deltaTime);
 
 If your scripts use assembly definitions, reference `PapaNov.Humagen`. The full guide covers presets, wardrobe IDs, staged fitting, Humanoid animation, export and lighting: [Documentation/QuickStart.md](Documentation/QuickStart.md).
 
+### Try both movements
+
+Press Play in **Studio** and select a character. Choose **Outfit > Base** to see the shoulders or keep the current outfit to check the sleeves. Click **Curl** or **Pull-up** under the gestures. Both switch to **Full body**. Use **Pause** or **Play**, drag **Cycle** to freeze a pose, and use **Rotation** to see the back. **Still** restores the arm lift and gesture.
+
+In a game, keep the same figure alive and sample one movement each frame. Here `elapsed` is the elapsed time in seconds and `pullUp` selects the exercise.
+
+```csharp
+float phase = Mathf.Repeat(elapsed / 4f, 1f);
+if (pullUp) figure.PosePullUp(phase);
+else figure.PoseLateralCurl(phase);
+```
+
+Call `figure.Pose()` once when leaving the cycle. The first curl fits a private mesh. Repeatedly leaving and re-entering the cycle repeats that work. See [Arm movements](Documentation/QuickStart.md#arm-movements) for external poses, clothing and export.
+
 ## API overview
 
 Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `PapaNov.Humagen.Editor`.
@@ -131,6 +142,8 @@ Namespace `PapaNov.Humagen` (assembly `PapaNov.Humagen`); editor export in `Papa
 | `preset.BeginFit(armLift, parent)` → `CharacterFit` | Staged fitting: call `Step()` once per frame until it returns true, then `Take()`; `Dispose()` cancels. |
 | `preset.TryUpdateFace(figure, previous)` | Apply a face-only edit to an existing figure; `false` means create a replacement instead. |
 | `Figure` | The generated character: `Root`, `Joints`, `Pose(armLift)`, `AnimateFace(seconds)`, `SetFace(spec)`, `CurrentFace`, `AddAnimator(controller)`, `SetHandPose`, `TransitionHandPose`, `SetFingerCurl`, `AnimateHands`, `Dispose()`. |
+| `Figure.PoseLateralCurl`, `PosePullUp` | Sample one cycle from 0 to 1. The deepest bend is at 0.5. |
+| `Figure.RefreshArms`, `SolveSupportedArms` | Apply corrective shapes to a custom pose or adjust the shoulders for supported arms. |
 | `HandSide`, `FingerId`, `HandPosePreset`, `FingerPose` | Hand gesture types: the hand side, the finger, the `Relaxed` / `Fist` / `Grip` / `Point` gesture presets and an exact per-finger joint pose. |
 | `Build` | Body: `Height`, `Mass`, `Muscle`, `Frame`, `Sex` (body blend), `Face`, `Delta[Measure.X]`; `Build.Random(seed, sexBias)`. |
 | `FaceSpec` | Face controls, `hair` (`HairStyle`), `beard` (`BeardStyle`), skin, hair and iris colours; `FaceSpec.Generate(FaceSpec.Version, seed)`. |
@@ -298,7 +311,7 @@ Exported characters are covered by the same license as the kit. They are free in
 
 ## Running the tests
 
-The package ships EditMode test cases (205 cases: presets, fitting of every garment, faces, all 14 hairstyles, garment reuse, hands and fingers, compressed textures, the base layer and the studio panel; a full run takes about ten minutes). To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
+The UPM package includes EditMode tests for presets, fitting, faces, hair, gestures, arm motion, clothing and Studio. To run them in your project, add the Test Framework and mark the package as testable in `Packages/manifest.json`:
 
 ```json
 {
@@ -315,13 +328,13 @@ Then open **Window > General > Test Runner** and run **EditMode**.
 ## Limitations
 
 - Desktop testing was done on Linux x86-64. The Windows and macOS native solvers are built and checked by symbol and digest, but the kit has not been run in Unity on those systems yet, and their rebuild from `Native~` has not been repeated outside the original toolchain setup.
-- WebGL has no background threads: fitting runs on the main thread, so the page pauses briefly during a refit. Copy/Paste JSON in the browser uses an in-page buffer. Mobile browsers were only tested by emulation; the demo needs a large download and a lot of memory.
+- The single-threaded WebGL demo fits on the main thread. Some stages and the first movement sample can pause rendering. Copy/Paste JSON in the browser uses an in-page buffer. Mobile browsers were only tested by emulation; the demo needs a large download and a lot of memory.
 - URP: no additional-light shadows, light cookies, light layers, probe blending or box projection on characters. Deferred rendering was not tested.
-- Clothing follows the skeleton through linear skinning during animation; deep knee bends and large neck turns show the usual skinning creases. Clavicles, toes, eyes and jaw are not part of the Humanoid mapping.
+- Clothing follows the skeleton through skinning and corrective shapes during animation. Check sleeve intersections at extreme poses. Deep knee bends and large neck turns show the usual skinning creases. Clavicles, toes, eyes and jaw are not part of the Humanoid mapping.
 - Extreme combinations of the forehead, temple and face shape controls can leave a shallow hollow (about 1.5 mm) at the side of the upper forehead.
 - Hair is fitted to each head but not simulated. On some heads single locks touch or pass through the ear, most visibly with `Ponytail`. Short straight styles add little width at the temples, so a head with a low `foreheadWidth` looks narrow with them.
 - FBX export stores geometry, skeleton, vertex colours and material slots; the kit's own shading needs the prefab export.
-- Exported prefabs are about 8–21 MB (Scene detail) or 10–25 MB (Portrait).
+- Prefab size depends on detail level, outfit and mesh compression.
 
 ## FAQ
 
@@ -353,7 +366,7 @@ Yes, as FBX through Unity's FBX Exporter (`com.unity.formats.fbx`). The FBX stor
 In a game whose source is released under the GPL, yes, for free, including commercially. A closed-source game, including one that only uses characters exported with Humagen, needs a commercial license from Papa NOV (hello@papanov.dev).
 
 **Which platforms are supported?**
-It is tested in the Unity Editor and players on Linux x86-64, and in WebGL (the browser demo). Native binaries for Windows x64 and macOS are included but not yet tested in Unity on those systems. Android and iOS are not supported: there is no native face solver build for them.
+It is tested in the Unity Editor and players on Linux x86-64, with a separate WebGL build for the browser demo. Native binaries for Windows x64 and macOS are included but not yet tested in Unity on those systems. Android and iOS are not supported: there is no native face solver build for them.
 
 ## Support the project
 

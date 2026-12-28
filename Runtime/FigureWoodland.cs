@@ -61,6 +61,7 @@ namespace PapaNov.Humagen
                     }
                     Normals(false);
                 }
+                SettleSleeveContact(body);
                 return;
             }
             // Both thighs pressing into the abdomen draw the free waistband

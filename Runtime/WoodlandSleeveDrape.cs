@@ -640,6 +640,95 @@ namespace PapaNov.Humagen
             }
             EaseCollar();
             Normals(false);
+            FairSleeveHem(body);
         }
+        // Relieve the intersecting triangle of the sleeve wall along
+        // the local body normal. A large triangle can cross the body even
+        // when all three vertex distances to the skin are positive.
+        void SettleSleeveContact(CharFitSurface body)
+        {
+            if(armSpan<=0)return;
+            float Zone(int i)=>Ramp(.19f,.31f,Mathf.Abs(rest[i].x)/armSpan)
+                *Ramp(1.14f,1.27f,rest[i].y/height);
+            Vector3 Normal(int i)=>Unit(Vector3.Lerp(axis[i],norm[i],stress[i]));
+            // The earlier bending guide is scratch storage after the cloth
+            // relaxation passes. Reuse it for the local pressure correction.
+            var correction=guide;
+            for(int pass=0;pass<7;pass++){
+                foreach(int i in order){
+                    tmp[i]=x[i]-Normal(i)*gauge[i];
+                    correction[i]=Vector3.zero;
+                }
+                int contacts=0;
+                void Mark(int id,int other)
+                {
+                    var f=primary[id];
+                    int k=other*3;
+                    var a=body.points[body.indices[k]];
+                    var n=Unit(Vector3.Cross(body.points[body.indices[k+1]]-a,body.points[body.indices[k+2]]-a));
+                    var facing=Unit(norm[f.a]+norm[f.b]+norm[f.c]);
+                    if(Vector3.Dot(facing,n)<.20f || Zone(f.a)+Zone(f.b)+Zone(f.c)==0)return;
+                    contacts++;
+                    // The skin triangle's own normal supplies a separation
+                    // direction even if the closest point is on another face.
+                    void Lift(int i){
+                        float penetration=.00025f-Vector3.Dot(tmp[i]-a,n);
+                        Vector3 shift=n*(Mathf.Clamp(penetration,.0001f,.0008f)*Zone(i));
+                        if(shift.sqrMagnitude>correction[i].sqrMagnitude)correction[i]=shift;
+                    }
+                    Lift(f.a);Lift(f.b);Lift(f.c);
+                }
+                new CharFitSurface(x,panelIndices).Intersections(body,Mark);
+                new CharFitSurface(tmp,panelIndices).Intersections(body,Mark);
+                if(contacts==0)break;
+                float movement=0;
+                foreach(int i in order){
+                    var d=correction[i];
+                    // Resolve the stronger local contact first, then test
+                    // its neighbours again against the actual surface.
+                    // This prevents lifting a whole ring for one contact.
+                    foreach(int j in links[i])if(correction[j].sqrMagnitude>d.sqrMagnitude*4){
+                        d=Vector3.zero;
+                        break;
+                    }
+                    x[i]+=d;movement=Mathf.Max(movement,d.magnitude);
+                }
+                Normals(false);
+                if(movement==0)break;
+            }
+        }
+
+        // The last rings and their welded sleeve edge share the same fabric.
+        // Reconcile their material edge lengths after the folds and contact
+        // passes, which can otherwise pull short diagonals apart at the hem.
+        void FairSleeveHem(CharFitSurface body)
+        {
+            float Zone(int i)=>Ramp(.80f,.91f,Mathf.Abs(rest[i].x)/armSpan)*Ramp(1.24f,1.30f,rest[i].y/height);
+            for(int pass=0;pass<6;pass++){
+                foreach(int i in order){
+                    float zone=Zone(i);tmp[i]=x[i];if(zone<=0)continue;
+                    Vector3 move=default;float total=0;
+                    foreach(int j in links[i]){
+                        float material=Vector3.Distance(rest[i],rest[j]);
+                        if(material<.001f || Mathf.Sign(rest[i].x)!=Mathf.Sign(rest[j].x))continue;
+                        var d=x[j]-x[i];float span=d.magnitude;if(span<1e-6f)continue;
+                        float target=Mathf.Clamp(span,.85f*material,1.17f*material);
+                        if(target==span)continue;
+                        float w=.5f+.5f*Zone(j);
+                        move+=d*((span-target)/span*w);total+=w;
+                    }
+                    if(total==0)continue;
+                    var n=Unit(Vector3.Lerp(axis[i],norm[i],stress[i]));
+                    var tangent=Vector3.ProjectOnPlane(move/total,n)*(.7f*zone);
+                    var q=x[i]+Vector3.ClampMagnitude(tangent,.0016f);
+                    var push=body.Pressure(q-n*gauge[i],.00045f,.0025f);
+                    if(Vector3.Dot(push,n)>0)q+=push;
+                    tmp[i]=q;
+                }
+                foreach(int i in order)if(Zone(i)>0)x[i]=tmp[i];
+                Normals(false);
+            }
+        }
+
     }
 }

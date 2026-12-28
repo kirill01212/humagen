@@ -207,19 +207,15 @@ namespace PapaNov.Humagen
             p.x+=s*flank*(Mathf.Lerp(male,female,d.Sex)+edge);
         }
 
-        // Work around the spread elbow, so bulking the extensors never
-        // changes the wrist or the positions of the fingers.
-        void Forearm(ref Vector3 p,float soft,float trained)
+        // Baseline forearm contour kept before RelaxShoulder(Hang) so non-arm
+        // trunk vertices see bit-identical shoulder relaxation.
+        void ForearmBase(ref Vector3 p,float soft,float trained)
         {
             float along=(Mathf.Abs(p.x)*d.Height-rig.Bind[8].x)/rig.ArmScale;
             float elbow=Smooth(.207f,.3f,along)*Smooth(.554f,.338f,along);
             float sleeve=Smooth(.047f,.132f,along)*Smooth(.31f,.234f,along);
-            // The forearm tapers over its full length. Avoid a second bulge
-            // at the distal end of the elbow weight band.
             float gain=(1-d.Sex)*.05f*Bell(along-.356f,.053f)+d.Sex*((.48f-.115f*soft)*elbow+.026f*soft*sleeve
                 +.115f*Bell(along-.434f,.082f));
-            // Add fullness below the deltoid and carry it to the elbow.
-            // Offset the centre slightly so the inner arm clears the ribs.
             float full=d.Sex*Smooth(.15f,.9f,soft);
             if(full>0){
                 float shaft=Smooth(.10f,.19f,along)*Smooth(.329f,.212f,along);
@@ -227,12 +223,9 @@ namespace PapaNov.Humagen
                 gain-=.047f*Smooth(.42f,.92f,full)*elbow;
                 p.y+=.0012f*full*shaft;
             }
-            // Continue the taper into the imported wrist. The last
-            // procedural ring used to bulge before meeting the cuff.
             if(d.Sex>0 && along>.32f && along<.51f){
                 float taper=Smooth(.32f,.43f,along)*Smooth(.51f,.463f,along);
                 gain-=.119f*d.Sex*taper;
-                // Fill the dip between the elbow extensors and the wrist.
                 float ridge=Bell(along-.40f,.031f)*Smooth(.32f,.38f,along)*Smooth(.48f,.42f,along);
                 p.z+=.0031f*d.Sex*ridge*Smooth(-.005f,.007f,p.z);
             }
@@ -242,22 +235,42 @@ namespace PapaNov.Humagen
             p.z+=arm*(.0035f*Smooth(.0f,.02f,p.z)-.003f*Smooth(-.005f,-.03f,p.z));
         }
 
-        void HangingContour(int k,Vector3 p,float y,float z,float arm,float trained,float along)
+        // Work around the spread elbow, so bulking the extensors never
+        // changes the wrist or the positions of the fingers.
+        void Forearm(ref Vector3 p,float soft,float trained,Region part)
+        {
+            if(part!=Region.ArmL && part!=Region.ArmR)return;
+            float along=(Mathf.Abs(p.x)*d.Height-rig.Bind[8].x)/rig.ArmScale;
+            if(along<.02f || along>.56f)return;
+            // Mild, anatomically smooth forearm contour normalized to ArmScale.
+            // Eliminates the oversized female elbow/upper-arm balloons while
+            // preserving gentle extensor support on slender female forearms.
+            float foreProx=Bell(along-.375f,.068f)*Smooth(.27f,.34f,along)*Smooth(.52f,.43f,along);
+            float sleeve=Smooth(.05f,.13f,along)*Smooth(.29f,.21f,along);
+            float leanFemale=d.Sex*(1f-.72f*soft);
+            float gain=leanFemale*.11f*foreProx+(1-d.Sex)*.045f*foreProx;
+            // Smooth taper into the wrist cuff on distal forearm.
+            if(along>.36f && along<.53f){
+                float taper=Smooth(.36f,.45f,along)*Smooth(.53f,.48f,along);
+                gain-=(.055f*d.Sex+.025f*(1-d.Sex))*taper*(1f-.45f*soft);
+            }
+            p.y+=(p.y-rig.ShoulderY/d.Height-.004f)*gain;
+            p.z+=(p.z+.006f)*gain*.72f;
+            float arm=trained*(1-d.Sex)*sleeve;
+            p.z+=arm*(.0028f*Smooth(.0f,.02f,p.z)-.0024f*Smooth(-.005f,-.03f,p.z));
+        }
+
+        Vector3 HangingContourBase(int k,Vector3 p,float y,float z,float arm,float trained,float along)
         {
             float height=d.Height,sex=d.Sex,s=Mathf.Sign(p.x);
             float shoulder=rig.ShoulderY/height;
             var hang=Hang(k,p*height+down[k],out var blend)/height;
             float a=Mathf.Abs(hang.x),b=hang.y;
-            // In the hanging frame narrow the lateral head, then
-            // carry the axis shift down past the elbow. Losing it
-            // above the elbow made the arm bend against the ribs.
             float cap=Smooth(.041f,.137f,a)*Smooth(.49f,.635f,b);
             float lateral=Smooth(.077f,.144f,a);
             float bulkShift=(1-sex)*(1-.48f*trained);
             float head=Bell(b-.756f,.051f);
             float shift=(.0175f*cap+.0063f*lateral*head)*bulkShift+.0048f*sex*cap;
-            // Keep the round head of the deltoid, reduce the
-            // medial drift between its insertion and the elbow.
             float dome=Bell(b-.794f,.035f)*lateral;
             float axis=Smooth(.793f,.632f,b)*arm;
             shift-=Mathf.Lerp(.0095f,.005f,sex)*dome;
@@ -268,12 +281,8 @@ namespace PapaNov.Humagen
             float scapula=Bell(a-.094f,.022f)*Bell(b-.784f,.044f)*rear;
             float fold=Smooth(.054f,.073f,a)*Smooth(.107f,.086f,a)*Bell(b-.744f,.029f);
             float blade=Smooth(.051f,.070f,a)*Smooth(.108f,.091f,a)*Bell(b-.779f,.041f)*rear;
-            // Fill the posterior fold below the deltoid without drawing
-            // the whole upper arm inward or moving the pectoral surface.
             shift+=.005f*sex*fold*(arm-Smooth(-.004f,-.035f,z)*(1-arm));
             shift*=1-.45f*rear*Smooth(.10f,.065f,a);
-            // The arm-down shift starts at 64% of stature. A hard start
-            // there used to pull the lowest rib inside the waist.
             if(sex<1)shift*=Mathf.Lerp(Smooth(.64f,.691f,y),1,Mathf.Max(sex,arm));
             var deltaDown=new Vector3(-s*shift,.004f*dome,
                 -(.008f-.0055f*sex)*scapula-.005f*(1-sex)*blade);
@@ -283,7 +292,45 @@ namespace PapaNov.Humagen
                     Smooth(.049f,.14f,a)*Smooth(.48f,.711f,b),.60f);
                 deltaDown=Vector3.Lerp(deltaDown,new Vector3(-s*.005f*trim,0,0),breast);
             }
-            down[k]+=blend.inverse.MultiplyVector(deltaDown*height);
+            return blend.inverse.MultiplyVector(deltaDown*height);
+        }
+
+        Vector3 HangingContourArm(int k,Vector3 p,float y,float z,float arm,float trained,float alongArm)
+        {
+            float height=d.Height,sex=d.Sex,s=Mathf.Sign(p.x);
+            float shoulder=rig.ShoulderY/height;
+            var hang=Hang(k,p*height+down[k],out var blend)/height;
+            float a=Mathf.Abs(hang.x),b=hang.y;
+            float span=rig.Bind[8].x/height;
+            float upperSpan=Mathf.Max(.08f,.30f*rig.ArmScale/height);
+            float uArm=(shoulder-b)/upperSpan; // 0 shoulder, ~0.35 deltoid ins, 1.0 elbow
+            float girthEase=1f-.55f*Smooth(1.02f,1.24f,rig.ArmGirth);
+            float cap=Smooth(span-.065f,span+.025f,a)*Smooth(1.35f,.75f,uArm);
+            float lateral=Smooth(span-.030f,span+.030f,a);
+            float bulkShift=(1-sex)*(1-.48f*trained)*girthEase;
+            float head=Bell(uArm-.35f,.28f);
+            float shift=(.0115f*cap+.0040f*lateral*head)*bulkShift+.0035f*sex*cap*girthEase;
+            float dome=Bell(uArm-.10f,.22f)*lateral;
+            float axis=Smooth(.12f,.90f,uArm)*arm;
+            shift-=Mathf.Lerp(.0065f,.0035f,sex)*dome;
+            shift+=axis*(.0065f*bulkShift+.0015f*sex*girthEase);
+            shift-=(.0028f-.0022f*sex)*Bell(uArm-.45f,.24f)*arm*Smooth(span+.018f,span-.035f,a);
+            shift*=Smooth(.48f,.32f,alongArm)*Smooth(shoulder+.066f,shoulder+.033f,y);
+            float rear=Smooth(-.009f,-.044f,z);
+            float scapula=Bell(a-(span-.016f),.022f)*Bell(uArm-.18f,.26f)*rear*(1-arm);
+            float fold=Smooth(span-.055f,span-.035f,a)*Smooth(span+.005f,span-.020f,a)*Bell(uArm-.42f,.20f);
+            float blade=Smooth(span-.058f,span-.038f,a)*Smooth(span+.005f,span-.016f,a)*Bell(uArm-.22f,.25f)*rear*(1-arm);
+            shift+=.0038f*sex*fold*(arm-Smooth(-.004f,-.035f,z)*(1-arm));
+            shift*=1-.45f*rear*Smooth(span-.010f,span-.045f,a);
+            var deltaDown=new Vector3(-s*shift,.0032f*dome,
+                -(.008f-.0055f*sex)*scapula-.005f*(1-sex)*blade);
+            float breast=ChestPatch(y,z,arm);
+            if(breast>0){
+                float trim=Mathf.Lerp(Smooth(.055f,.157f,a)*Smooth(.48f,.729f,b),
+                    Smooth(.049f,.14f,a)*Smooth(.48f,.711f,b),.60f);
+                deltaDown=Vector3.Lerp(deltaDown,new Vector3(-s*.005f*trim,0,0),breast);
+            }
+            return blend.inverse.MultiplyVector(deltaDown*height);
         }
 
         Vector3 Overhead(float x,float y,float z,float arm,float s)
@@ -344,6 +391,8 @@ namespace PapaNov.Humagen
             float leanMale=(1-sex)*Smooth(22.5f,20.6f,bmi);
             float span=rig.Bind[8].x/height;
             float capLoad=(1-sex)*Mathf.Max(Smooth(.14f,.96f,trained),Smooth(.28f,.72f,soft));
+            var armSwap=new Vector3[nodes.Count];
+            var hangSwap=new Vector3[nodes.Count];
             for(int k=0;k<nodes.Count;k++){
                 var v=nodes[k];
                 if(!used[k] || v.source>=0 || v.part==Region.Head || v.part==Region.Neck)continue;
@@ -377,16 +426,36 @@ namespace PapaNov.Humagen
                 if(y>.32f && y<.69f)Pelvis(ref p,soft);
                 if(y>.49f && y<.85f && x<.14f)RibCage(ref p,soft,trained,arm);
                 if(y>.64f){
-                    Forearm(ref p,soft,trained);
+                    // Keep exact baseline arm/shoulder inputs for RelaxShoulder(Hang)
+                    // so Laplacian smoothing never leaks into non-arm trunk vertices.
+                    // Record the improved arm-only delta in armSwap/hangSwap and apply
+                    // immediately after RelaxShoulder(Hang) strictly where arm > 0.
+                    var pNew=p;
+                    ForearmBase(ref p,soft,trained);
                     float along=x-span;
-                    float under=Smooth(-.028f,.05f,along)*Smooth(.179f,.119f,along);
-                    float bulk=(1-sex)*(1-.39f*trained);
-                    // In the T pose +y is lateral. Trim the upper arm around
-                    // its axis and retain the two heads in front and behind.
-                    p.y-=(y-shoulder)*under*bulk*.235f;
-                    p.z-=(z+.005f)*under*bulk*.17f;
+                    float underBase=Smooth(-.028f,.05f,along)*Smooth(.179f,.119f,along);
+                    float bulkBase=(1-sex)*(1-.39f*trained);
+                    p.y-=(y-shoulder)*underBase*bulkBase*.235f;
+                    p.z-=(z+.005f)*underBase*bulkBase*.17f;
+                    Vector3 baseDown=Vector3.zero;
                     if(x>.031f && along<.298f)
-                        HangingContour(k,p,y,z,arm,trained,along);
+                        baseDown=HangingContourBase(k,p,y,z,arm,trained,along);
+                    if(arm>0){
+                        float alongArm=(Mathf.Abs(point.x)-rig.Bind[8].x)/rig.ArmScale;
+                        Forearm(ref pNew,soft,trained,v.part);
+                        if(v.part==Region.ArmL || v.part==Region.ArmR){
+                            float under=Smooth(-.035f,.075f,alongArm)*Smooth(.285f,.185f,alongArm);
+                            float bulk=(1-sex)*(1-.45f*trained)*(1-.60f*full);
+                            pNew.y-=(y-shoulder)*under*bulk*.13f;
+                            pNew.z-=(z+.005f)*under*bulk*.10f;
+                            armSwap[k]=(pNew-p)*height;
+                        }
+                        if(x>.031f && alongArm<.50f){
+                            Vector3 newDown=HangingContourArm(k,pNew,y,z,arm,trained,alongArm);
+                            hangSwap[k]=(newDown-baseDown)*Smooth(0f,.25f,arm);
+                        }
+                    }
+                    if(baseDown.sqrMagnitude>0)down[k]+=baseDown;
                     raised[k]=Overhead(x,y,z,arm,s);
                 }
                 if(p!=v.p/height)v.p=p*height;
@@ -394,35 +463,68 @@ namespace PapaNov.Humagen
             }
             nativeBreast=NativeBreastDelta();
             RelaxShoulder(down,Swing.Hang);
-            raisedNormal=RelaxShoulder(raised,Swing.Raise,capLoad);
+            // Establish the raised socket on the registered shoulder contour.
+            // Apply the neutral arm sculpt afterwards, carrying its proximal
+            // change back into the raised delta so the socket keeps its volume.
+            var raisedShifts=new System.Collections.Generic.List<(int,Vector3)>();
+            raisedNormal=RelaxShoulder(raised,Swing.Raise,capLoad,raisedShifts);
+            for(int k=0;k<nodes.Count;k++){
+                if(armSwap[k].sqrMagnitude>0){
+                    var v=nodes[k];
+                    float x=Mathf.Abs(v.p.x)/height,y=(v.p.y-rig.ShoulderY)/height;
+                    float transition=Smooth(.021f,.061f,x)*Smooth(.222f,.136f,x)
+                        *Smooth(-.126f,-.059f,y)*Smooth(.061f,.035f,y);
+                    raised[k]-=armSwap[k]*transition;
+                    v.p+=armSwap[k];nodes[k]=v;
+                }
+                if(hangSwap[k].sqrMagnitude>0)down[k]+=hangSwap[k];
+            }
             forwardNormal=RelaxShoulder(forward,Swing.Reach);
-            // Fit the cap after relaxing the raised pose, so the downward
-            // slope of the resting shoulder doesn't kink the elevated arm.
+            // Reach uses the original raised socket as its reference.
+            foreach(var (i,shift) in raisedShifts)raised[i]+=shift;
+            // Fit the deltoid cap after relaxing the raised pose. Keep pure trunk
+            // (arm == 0) identical to baseline, and use ArmScale-relative
+            // smooth shaping on arm-weighted vertices so wide/narrow shoulders
+            // never form an anterior shelf or top sliver on forward raise.
             if(capLoad>0){
                 for(int k=0;k<nodes.Count;k++){
                     var v=nodes[k];
                     if(!used[k] || v.source>=0 || v.part==Region.Head || v.part==Region.Neck)continue;
-                    float x=Mathf.Abs(v.p.x)/height,y=v.p.y/height-shoulder;
-                    // Retain the posterior head as it rounds out towards
-                    // the scapula when reaching forward.
-                    float cap=capLoad*Smooth(.05f,.126f,x)*Smooth(.224f,.157f,x)
-                        *Smooth(-.006f,.028f,y)*Smooth(-.057f,-.043f,v.p.z/height);
-                    if(cap==0)continue;
-                    var trim=new Vector3(0,-.0085f*height,-(v.p.z+.005f*height)*.04f)*cap;
-                    // Round the lateral head over the humerus. Retain the
-                    // volume at the shoulder joint, taper towards insertion.
-                    float sweep=Smooth(.117f,.166f,x)*Smooth(.223f,.193f,x)*Smooth(.005f,.025f,y);
-                    float shaft=Smooth(.150f,.191f,x)*Smooth(.224f,.194f,x)*Smooth(.004f,.025f,y)
-                        *Smooth(-.055f,-.036f,v.p.z/height);
-                    float arch=Bell(x-.098f,.024f)*Smooth(.050f,.072f,x)*Smooth(-.002f,.015f,y)
-                        *Bell(v.p.z/height+.014f,.036f);
-                    var roll=Vector3.up*(height*(.0081f*arch*trained*capLoad
-                        -.0068f*cap*sweep-.0039f*shaft*capLoad));
-                    trim+=roll;
-                    forward[k]-=roll;
-                    v.p+=trim;
+                    float aw=Figure.ArmShare(v.weight);
+                    if(aw<=0){
+                        float x=Mathf.Abs(v.p.x)/height,y=v.p.y/height-shoulder;
+                        float cap=capLoad*Smooth(.05f,.126f,x)*Smooth(.224f,.157f,x)
+                            *Smooth(-.006f,.028f,y)*Smooth(-.057f,-.043f,v.p.z/height);
+                        if(cap==0)continue;
+                        var trim=new Vector3(0,-.0085f*height,-(v.p.z+.005f*height)*.04f)*cap;
+                        float sweep=Smooth(.117f,.166f,x)*Smooth(.223f,.193f,x)*Smooth(.005f,.025f,y);
+                        float shaft=Smooth(.150f,.191f,x)*Smooth(.224f,.194f,x)*Smooth(.004f,.025f,y)
+                            *Smooth(-.055f,-.036f,v.p.z/height);
+                        float arch=Bell(x-.098f,.024f)*Smooth(.050f,.072f,x)*Smooth(-.002f,.015f,y)
+                            *Bell(v.p.z/height+.014f,.036f);
+                        var roll=Vector3.up*(height*(.0081f*arch*trained*capLoad
+                            -.0068f*cap*sweep-.0039f*shaft*capLoad));
+                        trim+=roll;
+                        forward[k]-=roll;
+                        v.p+=trim;
+                        nodes[k]=v;
+                        raised[k]-=trim;
+                        continue;
+                    }
+                    float dxArm=(Mathf.Abs(v.p.x)-rig.Bind[8].x)/rig.ArmScale;
+                    float yArm=v.p.y/height-shoulder;
+                    float capA=capLoad*aw*Smooth(-.05f,.035f,dxArm)*Smooth(.185f,.085f,dxArm)
+                        *Smooth(-.010f,.032f,yArm)*Smooth(-.060f,-.030f,v.p.z/height);
+                    if(capA<=0)continue;
+                    var trimA=new Vector3(0,-.0035f*height,-(v.p.z+.005f*height)*.020f)*capA;
+                    float sweepA=Smooth(.015f,.095f,dxArm)*Smooth(.185f,.135f,dxArm)*Smooth(.005f,.028f,yArm);
+                    float archA=Bell(dxArm+.012f,.040f)*Smooth(-.055f,-.020f,dxArm)*Smooth(-.004f,.020f,yArm)
+                        *Bell(v.p.z/height+.012f,.042f);
+                    var rollA=Vector3.up*(height*(.0040f*archA*trained*capLoad*aw-.0028f*capA*sweepA));
+                    trimA+=rollA;
+                    v.p+=trimA;
                     nodes[k]=v;
-                    raised[k]-=trim;
+                    raised[k]-=trimA;
                 }
             }
             UpperContours(tip,full,soft);
@@ -591,7 +693,8 @@ namespace PapaNov.Humagen
         // Linear blending compresses the upper arm against the thorax.
         // Fair the short edges of the axilla in three reference poses
         // and invert the same two-bone matrix for positions and normals.
-        Vector3[] RelaxShoulder(Vector3[] delta,Swing pose,float capLoad=0)
+        Vector3[] RelaxShoulder(Vector3[] delta,Swing pose,float capLoad=0,
+            System.Collections.Generic.List<(int,Vector3)> deferred=null)
         {
             int count=nodes.Count;
             var posed=new Vector3[count];
@@ -600,8 +703,31 @@ namespace PapaNov.Humagen
             var sum=new Vector3[count];
             var degree=new int[count];
             bool up=pose==Swing.Raise,reach=pose==Swing.Reach;
-            var rotation=reach?Quaternion.Euler(-90,-4,10)*Quaternion.Euler(0,0,-90)
-                :Quaternion.AngleAxis(up?46:-89,Vector3.forward);
+            var rotation=Quaternion.AngleAxis(up?46:-89,Vector3.forward);
+            float raiseMix=0,hangMix=0;
+            Vector3 reachShift=Vector3.zero;
+            if(reach){
+                // In the nominal forward studio pose DistributeTwist transfers
+                // axial roll from the shoulder to the forearm. Use that same
+                // relative rotation when building the corrected shoulder section.
+                var arm=rig.Bind[9]-rig.Bind[8];
+                var spread=Quaternion.Euler(0,0,90);
+                var before=Quaternion.AngleAxis(-90,Vector3.right)*Quaternion.AngleAxis(8,Vector3.forward);
+                float bulk=Smooth(.968f,1.025f,rig.ArmGirth);
+                float clearance=Mathf.Lerp(.044f,.109f,bulk)*(1-.57f*Smooth(1.04f,1.18f,rig.ArmGirth));
+                before=Quaternion.AngleAxis(clearance*Mathf.Rad2Deg,Vector3.forward)*before;
+                var aligned=Quaternion.FromToRotation(spread*arm,before*arm)*spread;
+                var upper=Quaternion.Slerp(before,aligned,.72f);
+                rotation=upper*Quaternion.Inverse(spread);
+                // The driver raises the girdle a little even on a forward reach.
+                // Include the concurrently weighted raised and hanging shapes.
+                var dir=(upper*arm).normalized;
+                float drop=90-Vector3.Angle(dir,Vector3.down);
+                float fwd=Smooth(.22f,.95f,dir.z);
+                raiseMix=Smooth(65,133,90-drop)*(1-.65f*fwd);
+                hangMix=Mathf.Clamp01(drop/81)*(1-fwd);
+                reachShift=new Vector3(-.005f*raiseMix*d.Height,ShoulderLift(rig)*raiseMix,0);
+            }
             rotation.ToAngleAxis(out float angle,out var axis);
             float cos=Mathf.Cos(angle*Mathf.Deg2Rad),sin=Mathf.Sin(angle*Mathf.Deg2Rad);
             // The weighted rotation leaves the component along the axis
@@ -625,8 +751,11 @@ namespace PapaNov.Humagen
                 var pivot=rig.Bind[l?5:8];
                 var turn=new Vector2(Mathf.Lerp(1,cos,w),w*sin);
                 inverse[k]=new Vector2(turn.x,-turn.y)/turn.sqrMagnitude;
-                var shift=up?new Vector3((l?1:-1)*.005f*d.Height,ShoulderLift(rig),0):Vector3.zero;
-                posed[k]=pivot+Rotate(p+delta[k]-pivot,turn,l)+w*shift;
+                var shift=up?new Vector3((l?1:-1)*.005f*d.Height,ShoulderLift(rig),0):
+                    reach?new Vector3(l?-reachShift.x:reachShift.x,reachShift.y,0):Vector3.zero;
+                var source=p+delta[k];
+                if(reach)source+=raiseMix*raised[k]+hangMix*down[k];
+                posed[k]=pivot+Rotate(source-pivot,turn,l)+w*shift;
                 float x=Mathf.Abs(p.x)/d.Height,y=(p.y-pivot.y)/d.Height;
                 if(v.source<0 && v.part!=Region.Neck && v.part!=Region.Head)
                     zone[k]=reach?Smooth(.014f,.062f,x)*Smooth(.224f,.154f,x)*Smooth(-.096f,-.039f,y)*Smooth(.061f,.035f,y)
@@ -652,11 +781,48 @@ namespace PapaNov.Humagen
             var active=new System.Collections.Generic.List<int>();
             for(int i=0;i<count;i++)if(degree[i]>0)active.Add(i);
             var start=(Vector3[])posed.Clone();
-            for(int pass=0;pass<(reach?20:up?14:12);pass++){
-                foreach(int i in active)sum[i]=Vector3.zero;
-                foreach(var (i,j,k) in links)sum[i]+=posed[j]+posed[k];
-                foreach(int i in active)
-                    posed[i]=Vector3.Lerp(posed[i],sum[i]/degree[i],zone[i]*.51f);
+            if(reach){
+                // Restore the compressed radius in the plane across the humerus.
+                // The longitudinal position of the shoulder cap stays fixed.
+                var direction=new Vector3[2];
+                for(int row=0;row<2;row++){
+                    int side=row==0?-1:1, a=side<0?5:8;
+                    var pivot=rig.Bind[a];
+                    var upper=rig.Spread(side<0?Region.ArmL:Region.ArmR,rig.Bind[a+1])-pivot;
+                    direction[row]=Rotate(upper,new Vector2(cos,sin),side<0).normalized;
+                }
+                foreach(int i in active){
+                    var v=nodes[i];float w=Figure.ArmShare(v.weight);
+                    if(w<=0 || w>=1)continue;
+                    bool left=v.p.x<0;var pivot=rig.Bind[left?5:8];
+                    var turn=new Vector2(Mathf.Lerp(1,cos,w),w*sin);
+                    var source=v.p+delta[i];
+                    source+=raiseMix*raised[i]+hangMix*down[i];
+                    var shift=new Vector3(left?-reachShift.x:reachShift.x,reachShift.y,0)*w;
+                    var recovered=pivot+Rotate(source-pivot,turn.normalized,left)+shift-start[i];
+                    var radial=Vector3.ProjectOnPlane(recovered,direction[left?0:1]);
+                    posed[i]+=radial*(zone[i]*Smooth(0,.32f,w));
+                }
+                // Fair the short edges along the shoulder cap. A smaller rate
+                // across the arm preserves its sculpted cross-section.
+                for(int pass=0;pass<20;pass++){
+                    foreach(int i in active)sum[i]=Vector3.zero;
+                    foreach(var (i,j,k) in links)sum[i]+=posed[j]+posed[k];
+                    foreach(int i in active){
+                        var q=sum[i]/degree[i]-posed[i];
+                        var axial=Vector3.Project(q,direction[nodes[i].p.x<0?0:1]);
+                        posed[i]+=zone[i]*(.51f*axial+.045f*(q-axial));
+                    }
+                }
+                FairReachFolds(posed,active,links,degree,zone,sum);
+                SupportPosteriorFold(posed,active,direction[0],new Vector3(-reachShift.x,reachShift.y,0),5);
+                SupportPosteriorFold(posed,active,direction[1],reachShift,8);
+            }else{
+                for(int pass=0;pass<(up?14:12);pass++){
+                    foreach(int i in active)sum[i]=Vector3.zero;
+                    foreach(var (i,j,k) in links)sum[i]+=posed[j]+posed[k];
+                    foreach(int i in active)posed[i]=Vector3.Lerp(posed[i],sum[i]/degree[i],zone[i]*.51f);
+                }
             }
             foreach(int i in active)
                 delta[i]+=Unpose(i,posed[i]-start[i]);
@@ -733,6 +899,10 @@ namespace PapaNov.Humagen
                     if(up)start[i]+=move;
                 }
             }
+            FairPosteriorShoulder(posed,active,sum,(i,shift)=>{
+                if(deferred!=null)deferred.Add((i,Unpose(i,shift)));
+                else delta[i]+=Unpose(i,shift);
+            });
             var normals=new Vector3[count];
             System.Array.Clear(sum,0,count);
             foreach(var f in skin){
@@ -764,5 +934,241 @@ namespace PapaNov.Humagen
             }
             return normals;
         }
+
+        // In the reach target the posterior axillary fold can hang well
+        // below the free upper arm. Use the inferior extent of that same
+        // arm, measured normal to the humerus, as the inner limit.
+        void SupportPosteriorFold(Vector3[] posed, System.Collections.Generic.List<int> active,
+            Vector3 direction, Vector3 shift, int bone)
+        {
+            var shoulder=rig.Bind[bone];
+            var origin=shoulder+shift;
+            float length=(rig.Bind[bone+1]-shoulder).magnitude;
+            var down=Vector3.ProjectOnPlane(Vector3.down,direction).normalized;
+            float depth=0;
+            foreach(int i in active){
+                var v=nodes[i];
+                if(v.p.x*shoulder.x<=0 || Figure.ArmShare(v.weight)<.95f)continue;
+                var p=posed[i]-origin;
+                float along=Vector3.Dot(p,direction);
+                if(along>.4f*length && along<.6f*length)
+                    depth=Mathf.Max(depth,Vector3.Dot(p,down));
+            }
+            if(depth<=0)return;
+
+            // Fade into the ribs and stop short of the cap and free arm.
+            // In spread space only the underside of the posterior quadrant
+            // follows the fold. Leave the back wall of the socket fixed.
+            foreach(int i in active){
+                var v=nodes[i];
+                if(v.p.x*shoulder.x<=0)continue;
+                float w=Figure.ArmShare(v.weight);
+                if(w<=.15f || w>=.90f)continue;
+                var offset=(shoulder-v.p)/depth;
+                float fold=Smooth(.15f,.45f,w)*Smooth(.90f,.50f,w)
+                    *Smooth(.8f,1.3f,offset.y)*Smooth(0,.30f,offset.z)
+                    *Smooth(0,.30f,offset.y-offset.z);
+                if(fold<=0)continue;
+                // Keep the support near the socket. Farther behind it,
+                // pulling toward the extended axis would drag the flank.
+                var p=posed[i]-origin;
+                float along=Vector3.Dot(p,direction)/depth;
+                fold*=Smooth(-.8f,-.4f,along)*Smooth(.5f,.1f,along);
+                var radial=Vector3.ProjectOnPlane(p,direction);
+                float radius=radial.magnitude;
+                if(radius>depth)
+                    posed[i]-=radial*(fold*(radius-depth)/radius);
+            }
+        }
+
+        // Grading the slope of the yoke compresses the short rows at the back
+        // of the socket. In flexion the turn can concentrate on a single row,
+        // even though its neighbours look smooth in the spread mesh. Distribute
+        // bending over the spread surface and the two existing shoulder targets.
+        void FairPosteriorShoulder(Vector3[] posed, System.Collections.Generic.List<int> active,
+            Vector3[] sum, System.Action<int,Vector3> apply)
+        {
+            System.Array.Clear(sum,0,sum.Length);
+            var mobility=new float[nodes.Count];
+            var patch=new System.Collections.Generic.List<int>();
+            foreach(int i in active){
+                var v=nodes[i];
+                float arm=Figure.ArmShare(v.weight);
+                if(arm<=.05f || arm>=.82f)continue;
+                float x=(Mathf.Abs(v.p.x)-rig.Bind[8].x)/rig.ArmScale;
+                float y=(v.p.y-rig.ShoulderY)/rig.ArmGirth;
+                float back=-v.p.z/rig.ArmGirth;
+                // Stay on the posterior shoulder. Pin the free arm, the
+                // underside of the socket and the lower axillary fold.
+                float w=Smooth(.05f,.20f,arm)*Smooth(.82f,.72f,arm)
+                    *Smooth(-.024f,-.010f,y)*Smooth(.047f,.019f,y)
+                    *Smooth(.038f,.072f,back)*Smooth(-.121f,-.062f,x)*Smooth(.062f,.018f,x);
+                if(w<=0)continue;
+                // A length scale for the displacement penalty, proportional
+                // to arm thickness in the same frame as the ring spacing.
+                mobility[i]=.012f*rig.ArmGirth*w;
+                patch.Add(i);
+            }
+            if(patch.Count==0)return;
+            var border=new System.Collections.Generic.Dictionary<(int,int),int>();
+            var hinges=new System.Collections.Generic.List<(int,int,int,int)>();
+            void Edge(int a,int b,int c){
+                if(border.TryGetValue((b,a),out int d))hinges.Add((a,b,c,d));
+                else border[(a,b)]=c;
+            }
+            // Include the fixed triangle across every boundary edge.
+            var adjacent=new bool[nodes.Count];
+            foreach(var t in skin)
+                if(mobility[t.a]+mobility[t.b]+mobility[t.c]>0)
+                    adjacent[t.a]=adjacent[t.b]=adjacent[t.c]=true;
+            foreach(var t in skin){
+                int a=t.a,b=t.b,c=t.c;
+                if(!adjacent[a] && !adjacent[b] && !adjacent[c])continue;
+                var normal=Vector3.Cross(posed[b]-posed[a],posed[c]-posed[a]);
+                sum[a]+=normal;sum[b]+=normal;sum[c]+=normal;
+                Edge(a,b,c);Edge(b,c,a);Edge(c,a,b);
+            }
+            var index=new int[nodes.Count];
+            for(int side=-1;side<=1;side+=2){
+                int count=0;
+                foreach(int i in patch)if(side*nodes[i].p.x>0)index[i]=++count;
+                if(count==0)continue;
+                // One unknown per vertex, measured along the local normal.
+                // Regularise by displacement and conserve first-order volume
+                // independently on the left and right sides.
+                // Index zero pins fixed neighbours. Column zero keeps a
+                // copy of the volume gradient for the final projection.
+                var matrix=new double[count+1,count+3];
+                int move=count+1,volume=count+2;
+                foreach(int i in patch){
+                    int k=index[i];if(k==0)continue;
+                    matrix[k,k]=1;
+                    matrix[k,0]=matrix[k,volume]=sum[i].magnitude*mobility[i];
+                    sum[i]=sum[i].normalized*mobility[i];
+                }
+                var ids=new int[4];
+                var coeff=new float[4];
+                foreach(var (a,b,c,d) in hinges){
+                    if(index[a]+index[b]+index[c]+index[d]==0)continue;
+                    var edge=posed[b]-posed[a];
+                    float length=edge.magnitude;
+                    if(length<1e-6f)continue;
+                    edge/=length;
+                    var u=posed[c]-posed[a];var v=posed[d]-posed[a];
+                    float x=Vector3.Dot(u,edge),y=Vector3.Dot(v,edge);
+                    u-=x*edge;v-=y*edge;
+                    float h=u.magnitude,k=v.magnitude;
+                    if(Mathf.Min(h,k)<1e-6f)continue;
+                    // The sum of the unit altitudes measures the turn.
+                    // Weight each hinge by edge length over dual width.
+                    var n=Vector3.Cross(edge,u/h-v/k).normalized;
+                    float weight=length/(h+k);
+                    float bend=Vector3.Dot(n,u/h+v/k);
+                    float t=(x/h+y/k)/length;
+                    ids[0]=a;ids[1]=b;ids[2]=c;ids[3]=d;
+                    coeff[0]=t-1/h-1/k;coeff[1]=-t;coeff[2]=1/h;coeff[3]=1/k;
+                    for(int r=0;r<4;r++)coeff[r]*=Vector3.Dot(n,sum[ids[r]]);
+                    for(int r=0;r<4;r++){
+                        int i=index[ids[r]];if(i==0)continue;
+                        double f=(double)weight*coeff[r];
+                        matrix[i,move]-=f*bend;
+                        for(int j=0;j<4;j++)if(index[ids[j]]!=0)matrix[i,index[ids[j]]]+=f*coeff[j];
+                    }
+                }
+                double pressure=VolumeCorrection(matrix,count);
+                foreach(int i in patch){
+                    int k=index[i];if(k==0)continue;
+                    var shift=sum[i]*(float)(matrix[k,move]-pressure*matrix[k,volume]);
+                    posed[i]+=shift;
+                    apply(i,shift);
+                    index[i]=0;
+                }
+            }
+        }
+
+        static double VolumeCorrection(double[,] matrix,int count)
+        {
+            int move=count+1,volume=count+2;
+            // The regularised normal equations are positive definite.
+            // Eliminate once for the bend and volume right-hand sides.
+            for(int i=1;i<=count;i++){
+                double inv=1/matrix[i,i];
+                for(int j=i+1;j<=volume;j++)matrix[i,j]*=inv;
+                for(int r=i+1;r<=count;r++){
+                    double f=matrix[r,i];if(f==0)continue;
+                    for(int j=i+1;j<=volume;j++)matrix[r,j]-=f*matrix[i,j];
+                }
+            }
+            for(int i=count;i>0;i--){
+                for(int j=i+1;j<=count;j++){
+                    matrix[i,move]-=matrix[i,j]*matrix[j,move];
+                    matrix[i,volume]-=matrix[i,j]*matrix[j,volume];
+                }
+            }
+            // Subtract a multiple of the constrained response so the
+            // area-weighted normal displacements sum to zero.
+            double swept=0,area=0;
+            for(int i=1;i<=count;i++){
+                swept+=matrix[i,0]*matrix[i,move];
+                area+=matrix[i,0]*matrix[i,volume];
+            }
+            return area>0?swept/area:0;
+        }
+
+        // A connected, initially smooth patch can still fold back during
+        // radius recovery. Fair the neighbourhood of such an edge, preserving
+        // the unaffected section and using simultaneous updates.
+        void FairReachFolds(Vector3[] posed,System.Collections.Generic.List<int> active,
+            System.Collections.Generic.List<(int,int,int)> links,int[] degree,float[] zone,Vector3[] sum)
+        {
+            var faces=new Vector3[skin.Count];var restN=new Vector3[skin.Count];
+            var edges=new System.Collections.Generic.Dictionary<long,int>();
+            var adjacent=new System.Collections.Generic.List<(int,int)>();
+            for(int f=0;f<skin.Count;f++){
+                var face=skin[f];int a=face.a,b=face.b,c=face.c;
+                if(zone[a]==0 && zone[b]==0 && zone[c]==0)continue;
+                restN[f]=Vector3.Cross(nodes[b].p-nodes[a].p,nodes[c].p-nodes[a].p).normalized;
+                void LinkEdge(int x,int y){
+                    if(x>y)(x,y)=(y,x);
+                    long key=((long)x<<32)|(uint)y;
+                    if(edges.TryGetValue(key,out int other))adjacent.Add((other,f));else edges.Add(key,f);
+                }
+                LinkEdge(a,b);LinkEdge(b,c);LinkEdge(c,a);
+            }
+            var severity=new float[nodes.Count];var spreadSeverity=new float[nodes.Count];
+            for(int pass=0;pass<10;pass++){
+                System.Array.Clear(severity,0,severity.Length);
+                foreach(int i in active){sum[i]=Vector3.zero;spreadSeverity[i]=0;}
+                for(int f=0;f<skin.Count;f++){
+                    if(restN[f].sqrMagnitude==0)continue;
+                    var face=skin[f];
+                    faces[f]=Vector3.Cross(posed[face.b]-posed[face.a],posed[face.c]-posed[face.a]).normalized;
+                }
+                bool any=false;
+                foreach(var (a,b) in adjacent){
+                    float s=Smooth(.1f,-.75f,Vector3.Dot(faces[a],faces[b]))
+                        *Smooth(.25f,.7f,Vector3.Dot(restN[a],restN[b]));
+                    if(s<=0)continue;
+                    any=true;
+                    void Mark(int f){
+                        var t=skin[f];
+                        severity[t.a]=Mathf.Max(severity[t.a],s);
+                        severity[t.b]=Mathf.Max(severity[t.b],s);
+                        severity[t.c]=Mathf.Max(severity[t.c],s);
+                    }
+                    Mark(a);Mark(b);
+                }
+                if(!any)break;
+                foreach(var (i,j,k) in links){
+                    sum[i]+=posed[j]+posed[k];
+                    spreadSeverity[i]+=severity[j]+severity[k];
+                }
+                foreach(int i in active){
+                    float gain=Mathf.Max(severity[i],.7f*spreadSeverity[i]/degree[i]);
+                    posed[i]=Vector3.Lerp(posed[i],sum[i]/degree[i],.55f*zone[i]*gain);
+                }
+            }
+        }
+
     }
 }

@@ -335,8 +335,9 @@ namespace PapaNov.Humagen
                     // corrective. Without an anchor the edge stays in the bind
                     // pose as the adjacent neoprene and deltoid rise together.
                     bool collar=item.id=="dive-full" && q.y>1.49f;
+                    bool sleeveHem=item.id=="thermal-base" && q.w>.15f;
                     int anchor=t<.5f?a:b;
-                    if((a==b || collar) && remap.TryGetValue(anchor,out int source)){
+                    if((a==b || collar || sleeveHem) && remap.TryGetValue(anchor,out int source)){
                         twins.Add(new Vector2Int(k,source));
                         twins.Add(new Vector2Int(k+1,source));
                     }

@@ -4,6 +4,18 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-28
+
+### Added
+- Play **Curl** and **Pull-up** in Demo Studio. Pause playback, drag **Cycle** to inspect a pose and choose **Still** to return to the previous stance.
+- Sample the same movements on a live figure with `PoseLateralCurl(phase)` and `PosePullUp(phase)`. Control the demo with `CharacterStudio.SetMotion`.
+- Use `RefreshArms()` after posing the skeleton or `SolveSupportedArms()` for supported arms. With the Animation module, `AddAnimator` and newly exported Humanoid prefabs include an `ArmAnimatorBridge` that updates corrective shapes after animation.
+
+### Changed
+- Revised the upper torso, shoulder blades, arms, elbows and wrists. Finger transitions account for contact, and sleeves respond to the arm pose.
+- Staged fitting spreads arm corrections across steps. Hand contact can run alongside garment fitting on desktop and advances in stages on single-threaded WebGL. A step can still take longer than a frame.
+- Preset JSON, the Humanoid joint layout, face controls and hairstyles carry over from 1.4.0. Check the new silhouettes and sleeve fit when regenerating characters. Re-export existing prefabs to get the new shapes. Neither export format bakes the exercises into clips.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

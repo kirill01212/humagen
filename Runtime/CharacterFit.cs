@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -27,7 +29,8 @@ namespace PapaNov.Humagen
         readonly bool hasParent;
         Figure result;
         IEnumerator<Task> stages;
-        Task pending;
+        Task pending, hands;
+        CancellationTokenSource cancelHands;
         bool ready, disposed;
 
         /// <summary>Current computation or most recently submitted main-thread stage.</summary>
@@ -35,7 +38,8 @@ namespace PapaNov.Humagen
 
         /// <summary>True while the current worker is busy. A queue can wait for
         /// it to finish before dropping a superseded request to bound CPU usage.</summary>
-        public bool IsComputing => pending != null && !pending.IsCompleted;
+        public bool IsComputing => (pending != null && !pending.IsCompleted) ||
+                                   (hands != null && !hands.IsCompleted);
 
         internal CharacterFit(CharacterPreset preset, float lift, Transform parent)
         {
@@ -55,6 +59,46 @@ namespace PapaNov.Humagen
 #else
             return Task.Run(work);
 #endif
+        }
+
+        // Hand contact reads the finished chart while the private outfit is
+        // drafted. Do not wait for it until the first hand frame is needed.
+        internal void StartHands(BodyField field)
+        {
+#if !UNITY_WEBGL || UNITY_EDITOR
+            cancelHands = new CancellationTokenSource();
+            hands = field.BeginHandContact(cancelHands.Token);
+#endif
+        }
+
+        internal IEnumerable<Task> FinishHands(BodyField field)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            foreach (var task in Slices(field.HandContactStages())) yield return task;
+#else
+            if (hands != null && !hands.IsCompleted)
+            {
+                Stage = "Hand contact";
+                yield return hands;
+            }
+            field.FinishHandContact();
+            hands = null;
+#endif
+        }
+
+        // Check the clock only at safe boundaries in the numerical loops.
+        // The budget is soft: a mesh operation or a solver pass is atomic.
+        internal IEnumerable<Task> Slices(IEnumerable<string> work)
+        {
+            long budget = Stopwatch.Frequency * 7 / 1000;
+            long start = Stopwatch.GetTimestamp();
+            foreach (string stage in work)
+            {
+                Stage = stage;
+                if (Stopwatch.GetTimestamp() - start < budget) continue;
+                yield return null;
+                start = Stopwatch.GetTimestamp();
+            }
         }
 
         public bool Step()
@@ -109,6 +153,11 @@ namespace PapaNov.Humagen
             disposed = true;
             // A submitted calculation finishes on its private arrays. No worker
             // publishes any Unity object or reads the shared wardrobe caches.
+            cancelHands?.Cancel();
+            cancelHands?.Dispose();
+            if (hands != pending)
+                hands?.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+            hands = null;
             pending?.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
             stages?.Dispose();
             result?.Dispose();
@@ -139,6 +188,7 @@ namespace PapaNov.Humagen
             var field = Field;
             yield return CharacterFit.Offload(() => { _ = field.Surface; });
             clothing.SetVector("_NeckProfile",field.Surface.NeckProfile);
+            if (UseAssetHead) request.StartHands(field);
 
             // Private until Wear. A synchronous Dress elsewhere remains free to use its caches.
             var outfit = new Wardrobe.Outfit(Wardrobe.WithBase(preset.outfit),Detail == DetailProfile.Scene);
@@ -214,7 +264,25 @@ namespace PapaNov.Humagen
                 for (int g=0; g<groups.Length; ++g)
                 {
                     request.Stage = "Upload";
-                    kit.Publish(g,groups[g].Upload(g));
+                    var tailor = groups[g];
+                    // Give the private kit ownership before the first yield.
+                    // FitStages releases it on cancellation or a failed step.
+                    var mesh = kit.meshes[g] = tailor.BeginUpload(g);
+                    if (mesh)
+                    {
+                        if (UseAssetHead && g == 0)
+                        {
+                            yield return null;
+                            foreach (var task in request.Slices(tailor.ShoulderShapes(mesh))) yield return task;
+                            yield return null;
+                            foreach (var task in request.FinishHands(field)) yield return task;
+                            foreach (var task in request.Slices(tailor.HandContactShapes(mesh))) yield return task;
+                            yield return null;
+                        }
+                        request.Stage = "Upload";
+                        tailor.EndUpload(mesh,g);
+                    }
+                    kit.Publish(g,mesh);
                     yield return null;
                 }
             }

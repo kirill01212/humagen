@@ -1,8 +1,8 @@
 {
   "name": "com.papanov.humagen",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "displayName": "Humagen",
-  "description": "Runtime character generator for Unity 6: measured bodies, 86 face controls, 14 hairstyles, articulated hands and fingers and fitted layered clothing, with an Edit Mode window, Humanoid avatars, prefab and FBX export and a demo studio. Built-in and Universal Render Pipelines.",
+  "description": "Runtime character generator for Unity 6: measured bodies, 86 face controls, 14 hairstyles, articulated hands, procedural curls and pull-ups, and fitted clothing, with an Edit Mode window, Humanoid avatars, prefab and FBX export and a demo studio. Built-in and Universal Render Pipelines.",
   "unity": "6000.3",
   "unityRelease": "29f1",
   "documentationUrl": "https://github.com/kirill01212/humagen/blob/main/Documentation/QuickStart.md",
@@ -14,6 +14,7 @@
     "avatar",
     "generator",
     "humanoid",
+    "animation",
     "clothing",
     "procedural",
     "makehuman"
@@ -26,7 +27,7 @@
   "samples": [
     {
       "displayName": "Demo Studio",
-      "description": "Play mode studio with four editable characters, camera framings and drag-to-rotate.",
+      "description": "Play mode studio with four editable characters. Play, pause and scrub a curl or pull-up, then rotate the view.",
       "path": "Samples~/Demo"
     }
   ],

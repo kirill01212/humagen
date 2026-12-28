@@ -1,10 +1,14 @@
-# Humagen documentation
+# Humagen 1.5.0
 
 Create a clothed character from physical measurements, change facial features and fit an outfit. The kit creates skinned meshes at runtime.
 
 ## Install and select a render pipeline
 
-Install the kit into Unity **6000.3.29f1** or a later 6000.x release in one of two ways: add it in **Window > Package Management > Package Manager** with **+ > Install package from git URL...**, or import the entire `Assets/PapaNov` folder from the `.unitypackage`. Keep Unity's IMGUI, JSON serialization and Animation modules enabled. Without Animation the kit compiles without its Humanoid API. The demo and editor use the project's active render pipeline. No material conversion is needed. Try 4× MSAA for smoother hair edges.
+Use Unity **6000.3.29f1** or a later 6000.x release. In **Window > Package Management > Package Manager**, choose **+ > Install package from disk...** and select the package's `package.json`. For Git, choose **Install package from git URL...** and enter `https://github.com/kirill01212/humagen.git` with an optional `#` followed by an available tag or commit. Or use **Assets > Import Package > Custom Package...** to import all of `Humagen-1.5.0.unitypackage`. Use a single method.
+
+When upgrading from 1.4.0, save your presets with `ToJson()`, update the complete package and restart Unity. Import the new Demo Studio sample for a UPM install. Load saved values with `CharacterPreset.FromJson(json)`. The preset format, face and hair options and joint indices carry over. Regenerate characters to review changes to the upper body and clothing, and re-export prefabs for the new arm corrections.
+
+Keep Unity's IMGUI, JSON serialization and Animation modules enabled. Without Animation the kit compiles without its Humanoid API. The demo and editor use the project's active render pipeline. No material conversion is needed. Try 4× MSAA for smoother hair edges.
 
 - **Built-in** works without SRP packages. To switch back, set the render pipeline asset to **None** in **Edit > Project Settings > Quality** for each quality level, then clear **Default Render Pipeline** in **Project Settings > Graphics**.
 - **Universal** uses the Universal Renderer. In a new Universal 3D project use its existing URP asset. To switch a Built-in project, install **Universal RP** from the Unity Registry in **Window > Package Management > Package Manager** (tested with 17.3.0). Choose **Assets > Create > Rendering > URP Asset (with Universal Renderer)**. Assign the asset in **Project Settings > Graphics > Default Render Pipeline**. In **Quality** use the same asset or clear each override to inherit it. Set MSAA on the URP asset.
@@ -30,7 +34,63 @@ var animator = figure.AddAnimator(myController);
 
 The mapping covers all 47 Humanoid bones: Hips, Spine, Chest, Neck, Head and, on each side, the upper arm, forearm, hand, thigh, shin, foot and 15 finger bones (thumb, index, middle, ring and little proximal/intermediate/distal). Clavicles, toes, eyes and jaw are not mapped. Mecanim adds shoulder motion to the upper arm and finger curves from standard Humanoid clips drive the fingers directly. The meshes are bound in a T-pose. `figure.ApplyBindPose()` shows it and `figure.DescribeHuman()` returns the mapping. The figure owns its Avatar and destroys it in `Dispose`. A refit from the window or studio creates a new figure, so call `AddAnimator` again on the replacement.
 
-Garment fitting runs in `figure.Pose(armLift)`. During animation, clothing and hair follow the skeleton through skinning only. Deep knee bends and large combined neck turns show the usual creases of linear skinning. Check your own clips at their extreme frames.
+Garment fitting runs in `figure.Pose(armLift)`. During animation, clothing follows the skeleton with skinning and arm corrections. Hair follows the skeleton through skinning. Deep knee bends and large combined neck turns show the usual creases of linear skinning. Check your own clips at their extreme frames.
+
+## Arm movements
+
+Open [Studio](#open-the-studio), press Play and select a character. Try **Curl** and **Pull-up** below the hand buttons. Each opens **Full body** and plays a four-second cycle. Click **Pause** to inspect the pose, turn **Rotation** to see the back, or drag **Cycle** to pause at an exact phase. Choose **Play** to continue. **Still** restores the previous arm lift and gesture. Changing the character, leaving Full body or choosing a hand gesture stops playback. The preset stores the character independently of playback.
+
+Try **Outfit > Base** to see the shoulder blades, then switch to **Field** to inspect the sleeves. The previous figure remains visible while Studio fits a replacement. Studio samples the current phase on the new figure. To control an initialized Studio from a script, call one of these commands in response to an input event.
+
+```csharp
+studio.SetMotion(CharacterStudio.Motion.Curl, .5f, false); // pause at peak flexion
+studio.SetMotion(CharacterStudio.Motion.PullUp, 0f, true); // play from a hang
+studio.SetMotion(CharacterStudio.Motion.Still);             // return to standing
+```
+
+### In your game
+
+Attach this script to an empty GameObject. Toggle **Pull Up** during play to switch movements. The component creates one figure and samples it once per frame.
+
+```csharp
+using PapaNov.Humagen;
+using UnityEngine;
+
+public sealed class ArmExercise : MonoBehaviour
+{
+    public bool pullUp;
+    Figure figure;
+    float phase;
+
+    void Start() => figure = CharacterPreset.Example(1).Create(transform);
+
+    void Update()
+    {
+        phase = Mathf.Repeat(phase + Time.deltaTime / 4f, 1f);
+        if (pullUp) figure.PosePullUp(phase);
+        else figure.PoseLateralCurl(phase);
+    }
+
+    void OnDisable() => figure?.Pose();
+    void OnDestroy() => figure?.Dispose();
+}
+```
+
+| Phase | Curl | Pull-up |
+|---|---|---|
+| 0 | Arms extended sideways, palms up | Hang with a wide grip |
+| 0.5 | Hands near the shoulders | Pelvis raised under the hands |
+| 1 | Return to extension | Return to the hang |
+
+The pull-up keeps the wrists fixed in figure space and leaves the root in place. Supply your own bar if needed. Both movements control arms and fingers. Avoid simultaneous Animator, gesture or IK writes to those joints. Call `figure.Pose(armLift)` once to stop and restore the selected hand presets. Reapply any custom finger pose you need.
+
+The first curl fits a mesh for this figure. Reuse it by sampling successive phases without interleaving `Pose`, `AnimateHands` or outfit changes. To change clothes, stop with `Pose()`, call `Wardrobe.Dress(figure, CharacterPreset.Outfit(1))` for Field, then sample again. The new outfit needs its own fit. Expect different corrections on a covered torso. Inspect deep elbow bends and bulky layers for creases or intersections.
+
+### Driving the arms from another system
+
+- After setting a complete skeleton pose, call `figure.RefreshArms()` to update corrective shapes while keeping joint transforms intact.
+- For arms bearing weight, set the new pose, then call `figure.SolveSupportedArms()` once. It adjusts the shoulders while preserving the world transforms from the elbows through the hands and refreshes the shapes.
+- With the Animation module, `figure.AddAnimator(controller)` sets up `ArmAnimatorBridge` to refresh corrections in `LateUpdate`. Newly exported Humanoid prefabs carry this component too. The two exercises run on a live `Figure`. Prefab and FBX export do not create animation clips or bake the running Studio cycle.
 
 ## Animate hands and fingers
 
@@ -52,7 +112,7 @@ Precedence: `Pose()` preserves the current hand pose, it never flattens the fing
 
 ## Export a prefab or FBX
 
-In the window choose **Export > Prefab…**. The prefab has an Animator with the Humanoid Avatar. Meshes, materials, generated textures and the Avatar are stored in `<name> Data.asset` next to it. The prefab keeps the full Humagen shading and needs no runtime fitting. A Scene detail character takes about 8–21 MB, Portrait about 10–25 MB.
+In the window choose **Export > Prefab…**. The prefab has an Animator with the Humanoid Avatar. Meshes, materials, generated textures and the Avatar are stored in `<name> Data.asset` next to it. The prefab keeps the full Humagen shading and needs no runtime fitting.
 
 By default `ExportPrefab` compresses meshes and makes them non-readable (`isReadable = false`) to save memory. To keep meshes readable, choose **Export > Prefab (readable meshes)…** instead, or call `CharacterExport.ExportPrefab(preset, path, keepMeshesReadable: true)` in editor scripts.
 
@@ -63,9 +123,9 @@ In editor scripts, call `CharacterExport.ExportPrefab(preset, "Assets/Characters
 ## Open the studio
 
 1. Start with the settings above. On Linux, check the native runtime requirements below.
-2. Open the studio scene and press Play. With the `.unitypackage` it is `Assets/PapaNov/Humagen/Demo/Studio.unity`. With a git URL install, first select **Humagen** in the Package Manager and import the **Demo Studio** sample from its **Samples** tab. The scene is then in `Assets/Samples/Humagen/<version>/Demo Studio/Studio.unity`. The studio generates its four models on startup. Allow a few seconds for the initial fit. A landscape Game view at 1600 × 900 works well.
+2. Open the studio scene and press Play. With the `.unitypackage` it is `Assets/PapaNov/Humagen/Demo/Studio.unity`. With a UPM install, first select **Humagen** in the Package Manager and import the **Demo Studio** sample from its **Samples** tab. The scene is then in `Assets/Samples/Humagen/1.5.0/Demo Studio/Studio.unity`. The studio generates its four models on startup. Allow a few seconds for the initial fit. A landscape Game view at 1600 × 900 works well.
 3. Select F47, M65, M70 or F72 at the bottom. The labels identify the original presets. The measurements in the editor reflect your current changes.
-4. Select **Full body** to inspect the silhouette or **Portrait** for the face. Use **Rotation** to check the profile and back. Use the hand gesture buttons (**Relaxed**, **Fist**, **Grip**, **Point**) to pose the selected character's hands. In **Lineup**, return the arms to rest for a clear comparison.
+4. Select **Full body** to inspect the silhouette or **Portrait** for the face. Use **Rotation** to check the profile and back. Use the hand gesture buttons (**Relaxed**, **Fist**, **Grip**, **Point**) to pose the selected character's hands. See [Arm movements](#arm-movements) for **Curl** and **Pull-up**. In **Lineup**, return the arms to rest for a clear comparison.
 5. In **Body**, try height and body mass index. The editor derives mass from both values. **Body blend** interpolates between the two bases. Drag a slider and release it to rebuild the selected figure. Larger outfits can take several seconds to refit. Both the window and the studio keep the previous figure visible while a replacement is prepared. Multiple edits to the same slot are coalesced.
 6. In **Face**, use the six quick controls for age, jaw width, cheekbones, nose width, eye spacing and lip volume. Collapse them to reach [the 14 feature groups](#facespec-shape-controls). The **Hair** arrows show the current style and wrap around the full list on any character. In **Outfit**, select a set, then try **Arm lift**. The **Base** option shows the character in underwear only.
 7. **Undo** and **Redo** affect model edits, including hairstyle changes and **Random**. **Copy JSON** copies a preset to the clipboard. Save it in a text file to keep it after Play mode. Copy the text back and choose **Paste JSON** to restore the character, including the selected hairstyle. Camera framing, rotation and pose are session controls.
@@ -115,6 +175,8 @@ public sealed class ExampleAvatar : MonoBehaviour
 ```
 
 Call `BeginFit`, `Step`, `Take` and `Dispose` on Unity's main thread. Advance once per frame. `Step` returns false during background computations and between main-thread stages. Avoid a busy loop. When ready, `Take` activates the new figure and transfers ownership to you. To cancel, dispose the pending request. Its current worker may finish privately. If a step throws, discard the failed request. Keep the parent alive until the fit completes. Allow memory for both figures during replacement.
+
+On desktop, staged fitting can compute hand contact while drafting clothes. In single-threaded WebGL, the contact solver advances in parts on the main thread. Arm corrections also span several steps. A mesh operation, a solver pass or a synchronous clothing stage can still exceed a frame. Measure time to readiness separately from the longest step and the first gesture or exercise sample.
 
 The studio creates its initial lineup synchronously. The direct methods below are synchronous too. Use Create(parent) for relaxed arms or CreatePosed(armLift, parent) to fit once at the requested angle. Reuse a figure and call figure.Pose(armLift) for later pose changes. Arm lift ranges from 0 to 1. Jackets on narrow shoulders leave extra space at the sides and above the shoulders. Call AnimateFace with elapsed seconds to update the eyes and hair, including after turning the root. Call `Wardrobe.Dress(figure, "wood-coat", "wood-pants", "deck-shoes")` and then `figure.Pose()` for a new fit. Use `Wardrobe.Items` to enumerate IDs and slots. For `plate-carrier` or `orange-pfd` without a shirt, jacket, trousers or suit, Dress supplies thermal wear underneath. DressExact omits the automatic thermal item. Both add plain briefs (`briefs`) when no other garment covers the hips. Empty and missing outfit arrays select the Base look: underwear only. `CharacterPreset.Random` picks only dressed looks. Unknown IDs, duplicate slots and invalid measurements are rejected.
 

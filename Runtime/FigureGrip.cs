@@ -58,9 +58,10 @@ namespace PapaNov.Humagen
         {
             var wrist=joint[(int)Wrist(side)];
             var along=wrist.position-wrist.parent.position;
-            // Limit swing without cancelling pronation.
+            // Guard extreme non-anatomical wrist bends while preserving intentional
+            // flexion/extension (+/-60 deg) and radial/ulnar deviation (20-30 deg).
             var align=Quaternion.FromToRotation(-wrist.up,along);
-            float excess=Quaternion.Angle(align,Quaternion.identity)-9;
+            float excess=Quaternion.Angle(align,Quaternion.identity)-72;
             if(excess>0)
                 wrist.rotation=Quaternion.RotateTowards(Quaternion.identity,align,excess)*wrist.rotation;
 

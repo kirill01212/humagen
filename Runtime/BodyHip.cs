@@ -271,15 +271,6 @@ namespace PapaNov.Humagen
 
     public sealed partial class Figure
     {
-        float ShapeHip(int side)
-        {
-            var axis=joint[(int)Hip(side)].localRotation*Vector3.down;
-            float bend=Mathf.Atan2(axis.z,-axis.y)*Mathf.Rad2Deg;
-            float flex=Smooth(32,104,bend);
-            SetShape(side<0?"Left hip flex":"Right hip flex",100*flex);
-            return flex;
-        }
-
         internal sealed partial class Tailor
         {
             void HipShapes(Mesh mesh,Vector3[] normals,Vector3[] moved,Vector3[] turned)

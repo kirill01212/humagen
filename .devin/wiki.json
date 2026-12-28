@@ -1,7 +1,7 @@
 {
   "repo_notes": [
     {
-      "content": "Humagen is a Unity 6 UPM package (com.papanov.humagen, also on OpenUPM) that generates clothed, rigged humanoid characters: bodies from height and BMI, faces with 86 controls, 14 hairstyles and procedurally fitted clothing, in the Editor or at runtime, with the Built-in Render Pipeline or URP 17.3. Characters are JSON presets (CharacterPreset). User docs: README.md and Documentation/QuickStart.md. Documentation~ holds only images. Native~ is the C++ face solver source; Plugins holds its binaries. License: GPL-3.0-only with an additional permission (LICENSE-EXCEPTION.md); closed-source games need a commercial license (COMMERCIAL-LICENSE.md). Website: https://papanov.dev/humagen/"
+      "content": "Humagen is a Unity 6 UPM package (com.papanov.humagen, also on OpenUPM) that generates clothed, rigged humanoid characters: bodies from height and BMI, faces with 86 controls, 14 hairstyles, procedural arm movements and fitted clothing, in the Editor or at runtime, with the Built-in Render Pipeline or URP 17.3. Characters are JSON presets (CharacterPreset). User docs: README.md and Documentation/QuickStart.md. Documentation~ holds only images. Native~ is the C++ face solver source; Plugins holds its binaries. License: GPL-3.0-only with an additional permission (LICENSE-EXCEPTION.md); closed-source games need a commercial license (COMMERCIAL-LICENSE.md). Website: https://papanov.dev/humagen/"
     }
   ],
   "pages": [
@@ -11,7 +11,7 @@
     },
     {
       "title": "Installation",
-      "purpose": "Git URL, OpenUPM and .unitypackage installation, the Demo Studio sample"
+      "purpose": "Local UPM, Git, OpenUPM and .unitypackage installation, Demo Studio sample and migration from 1.4.0"
     },
     {
       "title": "Presets and JSON",
@@ -20,6 +20,10 @@
     {
       "title": "Runtime API and staged fitting",
       "purpose": "Create, CreatePosed, BeginFit/Step/Take, Figure members, Wardrobe, AnimateFace and SetFace"
+    },
+    {
+      "title": "Arm movements and gestures",
+      "purpose": "Play Curl and Pull-up in Studio or sample Figure.PoseLateralCurl and PosePullUp in a game. Explain phase, return to Pose, hand presets, clothing changes, RefreshArms, SolveSupportedArms, ArmAnimatorBridge and export limits."
     },
     {
       "title": "Clothing fitting",

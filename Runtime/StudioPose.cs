@@ -15,6 +15,7 @@ namespace PapaNov.Humagen
         /// <summary>Refit in a standing pose, from relaxed arms (0) to overhead (1).</summary>
         public void Pose(float armLift = 0)
         {
+            EndArmMotion();
             PreparePose(armLift);
             FitDrape();
             FinishPose();

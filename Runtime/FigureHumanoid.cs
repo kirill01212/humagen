@@ -43,6 +43,7 @@ namespace PapaNov.Humagen
         /// Call <see cref="Pose"/> to return to the fitted standing pose.</summary>
         public void ApplyBindPose()
         {
+            EndArmMotion();
             for (int i = 0; i < joint.Length; i++)
             {
                 joint[i].localPosition = BindOffset(i);
@@ -104,9 +105,11 @@ namespace PapaNov.Humagen
             return avatar = created;
         }
 
+        ArmAnimatorBridge animatorBridge;
+
         /// <summary>Add or reuse an Animator on the character root with the Humanoid Avatar.
-        /// Mecanim then drives the mapped joints. Garment fitting stays at the last
-        /// <see cref="Pose"/>; the garments follow the skeleton through skinning.</summary>
+        /// Mecanim then drives the mapped joints. Arm corrective blend shapes update
+        /// automatically in LateUpdate without modifying joint rotations.</summary>
         public Animator AddAnimator(RuntimeAnimatorController controller = null)
         {
             var animator = root.GetComponent<Animator>();
@@ -115,11 +118,19 @@ namespace PapaNov.Humagen
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             if (controller) animator.runtimeAnimatorController = controller;
+            if (!animatorBridge) animatorBridge = root.GetComponent<ArmAnimatorBridge>();
+            if (!animatorBridge) animatorBridge = root.gameObject.AddComponent<ArmAnimatorBridge>();
+            animatorBridge.Configure(animator, GetArmCorrectives());
             return animator;
         }
 
         void ReleaseHumanoid()
         {
+            if (animatorBridge)
+            {
+                animatorBridge.Release();
+                animatorBridge = null;
+            }
             if (!avatar) return;
             if (root && root.TryGetComponent<Animator>(out var animator) && animator.avatar == avatar)
                 animator.avatar = null;

@@ -46,26 +46,22 @@ namespace PapaNov.Humagen
             float straight=1-Smooth(53,99,fold);
             // Large axial rotations pinch the upper arm where the shoulder
             // shares weights with the chest. Transfer roll to the forearm
-            // without moving the elbow or changing the solved wrist frame.
+            // proportionally to extension/elevation without twisting a bent elbow.
             float rise=Vector3.Angle(a.localRotation*arm,Vector3.down);
             float transfer=Mathf.Max(.72f*straight,.83f*Smooth(60,117,rise));
-            transfer=Mathf.Max(transfer,.72f);
             a.localRotation=Quaternion.Slerp(a.localRotation,q,transfer);
             b.rotation=keep;
 
-            // Pronation follows the radius. Roll the forearm around its
-            // own axis, preserving both contact and wrist orientation.
+            // Pronation follows the radius along the entire forearm at both
+            // straight and bent elbow angles. Split evenly (~52/48) between
+            // forearm and wrist so neither joint candy-wrappers.
             var hand=joint[i+2];
             var target=hand.rotation;
             var axis=(Rig.Bind[i+2]-Rig.Bind[i+1]).normalized;
             var rot=hand.localRotation;
             var twist=Vector3.Project(new Vector3(rot.x,rot.y,rot.z),axis);
             var roll=new Quaternion(twist.x,twist.y,twist.z,rot.w).normalized;
-            b.localRotation*=Quaternion.Slerp(Quaternion.identity,roll,.717f);
-            if(fold>92){
-                var hinge=Quaternion.FromToRotation(axis,b.localRotation*axis);
-                b.localRotation=Quaternion.Slerp(b.localRotation,hinge,.85f*Smooth(92,117,fold));
-            }
+            b.localRotation*=Quaternion.Slerp(Quaternion.identity,roll,.52f);
             hand.rotation=target;
         }
 

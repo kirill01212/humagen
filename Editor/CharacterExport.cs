@@ -86,6 +86,11 @@ namespace PapaNov.Humagen.Editor
             string name = Path.GetFileNameWithoutExtension(prefabPath);
             string dataPath = Path.ChangeExtension(prefabPath, null) + " Data.asset";
             return WithFigure(preset, armLift, figure => {
+#if HUMAGEN_ANIMATION
+                // Configure the bridge on the live hierarchy first. Instantiation
+                // remaps its serialized joints and renderers to the prefab copy.
+                figure.AddAnimator();
+#endif
                 var copy = Object.Instantiate(figure.Root.gameObject);
                 try
                 {

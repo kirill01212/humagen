@@ -111,10 +111,13 @@ namespace PapaNov.Humagen
                             Pair(finger,finger+1,Smooth(.775f,.748f,y));
                     }
                     if(y<1)return Pair(a+2,a+1,Smooth(.845f,.958f,y));
-                    // Spread the turn over the distal humerus and proximal ulna.
-                    // A short transition reverses the inside of a bent sleeve.
-                    float flex=Mathf.InverseLerp(1f,1.28f,y);
-                    return y<1.28f?Pair(a+1,a,Mathf.Lerp(flex,Smooth(0,1,flex),.31f)):Rigid(a);
+                    // Preserve the registered neutral contour while building the
+                    // shoulder and hanging-arm shapes. RebindElbows widens these
+                    // initial weights after the neutral shapes have been established.
+                    float front=Smooth(-.028f,.028f,q.z);
+                    float elbowLo=Mathf.Lerp(1.075f,1.050f,front);
+                    float elbowHi=Mathf.Lerp(1.205f,1.230f,front);
+                    return y<1.24f?Pair(a+1,a,Smooth(elbowLo,elbowHi,y)):Rigid(a);
                 default:
                     int h=part==Region.LegL || part==Region.FootL?11:14;
                     if(y<.30f)return Pair(h+2,h+1,Smooth(.050f,.246f,y));
@@ -208,6 +211,81 @@ namespace PapaNov.Humagen
                 var v=nodes[i];v.normal=normals[i].normalized;nodes[i]=v;
             }
             ArmDown();
+            RebindElbows();
+        }
+
+        // The neutral studio stance already includes pronation distributed to the
+        // forearm. Changing weights in the original T-pose alone would shift the
+        // outer contour in Pose(0). Use its relative elbow rotation as the
+        // reference of the wider flexion band, without changing the skeleton.
+        Quaternion NeutralElbowRotation(int side)
+        {
+            int a=side<0?5:8;
+            var upper=(rig.Bind[a+1]-rig.Bind[a]).normalized;
+            var lower=(rig.Bind[a+2]-rig.Bind[a+1]).normalized;
+            float elevation=9*Mathf.Deg2Rad;
+            var direction=new Vector3(side*Mathf.Sin(elevation),-Mathf.Cos(elevation),.02f).normalized;
+            var spread=Quaternion.Euler(0,0,90*side);
+            var upperRest=Quaternion.AngleAxis(-side*20,direction)*Quaternion.FromToRotation(upper,direction);
+            var elbowRest=Quaternion.AngleAxis(-10,Vector3.Cross(Vector3.forward,upper));
+            var noRoll=Quaternion.FromToRotation(spread*upper,upperRest*upper)*spread;
+            var upperAligned=Quaternion.Slerp(upperRest,noRoll,.72f);
+            var relative=Quaternion.Inverse(upperAligned)*upperRest*elbowRest;
+            // DistributeTwist transfers 52% of wrist roll to the forearm.
+            var wrist=Quaternion.AngleAxis(-side*40,lower)*Quaternion.Euler(5,0,side*10);
+            var t=Vector3.Project(new Vector3(wrist.x,wrist.y,wrist.z),lower);
+            var roll=new Quaternion(t.x,t.y,t.z,wrist.w).normalized;
+            relative*=Quaternion.Slerp(Quaternion.identity,roll,.52f);
+            // The relaxed carrying angle is bounded against the actual upper-arm axis.
+            var u=upperAligned*upper;
+            var v=upperAligned*relative*lower;
+            float lateral=side*Vector3.Cross(u,v).z;
+            float carry=Mathf.Lerp(.055f,.183f,d.Sex);
+            float turn=Mathf.Clamp(lateral-carry,0,.158f);
+            if(turn>0)relative=Quaternion.Inverse(upperAligned)*Quaternion.AngleAxis(-side*turn*Mathf.Rad2Deg,Vector3.forward)*upperAligned*relative;
+            return spread*relative*Quaternion.Inverse(spread);
+        }
+
+        void RebindElbows()
+        {
+            for(int side=-1;side<=1;side+=2){
+                int a=side<0?5:8;
+                var part=side<0?Region.ArmL:Region.ArmR;
+                var pivot=rig.Spread(part,rig.Bind[a+1]);
+                var turn=Matrix4x4.Rotate(NeutralElbowRotation(side));
+                Matrix4x4 Blend(float t)
+                {
+                    var result=Matrix4x4.identity;
+                    for(int i=0;i<3;i++)result.SetColumn(i,Vector4.Lerp(result.GetColumn(i),turn.GetColumn(i),t));
+                    return result;
+                }
+                for(int k=0;k<nodes.Count;k++){
+                    var v=nodes[k];
+                    const float low=1.14f-.285f*.5f,high=1.14f+.285f*.5f;
+                    if(v.part!=part || v.pattern.y<=low || v.pattern.y>=high)continue;
+                    var w=v.weight;
+                    if(w.boneIndex0!=a && w.boneIndex0!=a+1)continue;
+                    if(w.weight1>0 && w.boneIndex1!=a && w.boneIndex1!=a+1)continue;
+                    // Transfer weight over the distal humerus and proximal ulna.
+                    // A near-linear profile leaves a longer inner fold on short,
+                    // full arms and keeps the outside of the joint continuous.
+                    float flex=Mathf.InverseLerp(low,high,v.pattern.y);
+                    float lowerWeight=1-Mathf.Lerp(flex,Smooth(0,1,flex),.15f);
+                    float oldLower=w.boneIndex0==a+1?w.weight0:w.boneIndex1==a+1?w.weight1:0;
+                    if(lowerWeight==oldLower)continue;
+                    var reference=Blend(lowerWeight).inverse*Blend(oldLower);
+                    v.p=pivot+reference.MultiplyVector(v.p-pivot);
+                    v.normal=reference.MultiplyVector(v.normal).normalized;
+                    v.weight=Pair(a+1,a,1-lowerWeight);
+                    nodes[k]=v;
+                    // Preserve the target surface as well as the neutral contour.
+                    // These deltas and normals are all in the same spread frame.
+                    void Delta(Vector3[] data){if(data!=null && k<data.Length)data[k]=reference.MultiplyVector(data[k]);}
+                    void Normal(Vector3[] data){if(data!=null && k<data.Length)data[k]=reference.MultiplyVector(data[k]).normalized;}
+                    Delta(down);Delta(raised);Delta(forward);
+                    Normal(downNormal);Normal(raisedNormal);Normal(forwardNormal);
+                }
+            }
         }
 
         // Spread the front crease across a broad thigh. Keep the skin,

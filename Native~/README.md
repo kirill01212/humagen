@@ -6,6 +6,17 @@ the source ships with the package but is never imported or compiled by the
 Editor. The package uses the prebuilt binaries in `Plugins/`. Build from this
 folder only to audit, modify or port the solver.
 
+## Shipped plug-ins
+
+Verify each file relative to the package root with a SHA-256 utility.
+
+| File | SHA-256 |
+|---|---|
+| `Plugins/x86_64/libAtelierFace.so` | `19890f71c092b84780fee65ae49271639d97ad528ba5ff0bf6d2249aecfa6564` |
+| `Plugins/x86_64/AtelierFace.dll` | `812228bf2b8e8ec2c3d04301deaf3537e4c1140bc976c069a54261e9530cd2bb` |
+| `Plugins/macOS/libAtelierFace.dylib` | `1a2c98dcfbb6c613a6db8f5d0b5961024d790271e097b08b28c45b4310968fde` |
+| `Plugins/WebGL/libAtelierFace.a` | `0a246632a5e52b311af812193d18978c58bf445d718c3b176fe82a9f433a2c31` |
+
 ## What the solver does
 
 The solver reads the MakeHuman HM08 base mesh and facial morph data that the

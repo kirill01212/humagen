@@ -342,6 +342,7 @@ namespace PapaNov.Humagen
         }
         internal void Wear(Wardrobe.Kit kit)
         {
+            EndArmMotion();
             var old=Kit;
             old?.actors.Remove(this);kit.actors.Add(this);
             Kit=kit;
@@ -350,25 +351,56 @@ namespace PapaNov.Humagen
             if(briefs)clothing.SetVector("_BriefsFrame",Field.Rig.BriefsFrame);
             if(kit.pieces.Exists(p=>p.def.id=="wood-coat" || p.def.id=="wood-pants"))BindWoodlandMaps();
             if(kit.pieces.Exists(p=>p.def.id=="plate-carrier"))BindCarrierMaps();
-            for(int i=0;i<layers.Length;i++)
+            for(int i=0;i<layers.Length;i++)AssignLayer(i,wear:true);
+            if(old!=null)
             {
-                var mesh=GarmentMesh(i);
-                if(!layers[i] && mesh)layers[i]=Attach(mesh.name,mesh);
-                if(!layers[i])continue;
-                var r=layers[i];
-                r.sharedMesh=mesh;
-                r.enabled=mesh!=null;
-
+                UpdateGarmentShapes();
+                if(vest && vest.enabled)FitVest();
             }
             RefitHead();
             Wardrobe.Release(old);
         }
-        internal void Refresh(int g)
+        void AssignLayer(int g,bool wear)
         {
             var r=layers[g];
-            r.sharedMesh=GarmentMesh(g);
+            // Publish already replaced the kit's index on a recut. Read the
+            // renderer's own mesh before GarmentMesh frees its private drape.
+            var previous=r ? r.sharedMesh : null;
+            var shapes=Kit.shapes[g];
+            Span<float> weights=stackalloc float[r ? shapes.Count : 0];
+            if(r)foreach(var shape in shapes)
+            {
+                int index=previous ? previous.GetBlendShapeIndex(shape.Key) : -1;
+                weights[shape.Value]=index>=0 ? r.GetBlendShapeWeight(index) : 0;
+            }
+            var mesh=GarmentMesh(g);
+            if(!r)
+            {
+                if(mesh)layers[g]=Attach(mesh.name,mesh);
+                return;
+            }
+            r.sharedMesh=mesh;
+            if(wear || !mesh)r.enabled=mesh!=null;
+            for(int i=0;i<weights.Length;i++)r.SetBlendShapeWeight(i,weights[i]);
+        }
 
-            if(g==Wardrobe.VestGroup && r.enabled)FitVest();
+        void UpdateGarmentShapes()
+        {
+            // Re-evaluate the pose on the installed bones, without fitting
+            // them again or advancing a gesture. PoseCloth needs both layers.
+            if(UseAssetHead)
+            {
+                GetArmCorrectives().Rebind(Rig,Field);
+                RefreshArms();
+                PoseCloth(0);
+            }
+        }
+        internal void Refresh(int g)
+        {
+            if(g==0)EndArmMotion();
+            AssignLayer(g,wear:false);
+            if(g==0)UpdateGarmentShapes();
+            if(g==Wardrobe.VestGroup && vest && vest.enabled)FitVest();
         }
         // The kit owns the index, each renderer owns its animation state.
         internal bool SetShape(string name,float percent,int group=0)

@@ -54,7 +54,7 @@ namespace PapaNov.Humagen
         readonly struct Grade
         {
             readonly BodyRig source,target;
-            readonly float hip,belt,ribs,shoulder,upper,lower,limb,foot,neck;
+            readonly float hip,belt,ribs,shoulder,upper,lower,limb,foot,neck,hand;
             internal Grade(BodyRig from,BodyRig to)
             {
                 source=from;target=to;
@@ -67,6 +67,7 @@ namespace PapaNov.Humagen
                 limb=to.ArmScale/from.ArmScale;
                 foot=to.FootScale/from.FootScale;
                 neck=to.Dims.NeckWidth/from.Dims.NeckWidth;
+                hand=to.Dims.Hand/from.Dims.Hand;
             }
             internal Vector3 Fit(Vector3 p,float humerus)
             {
@@ -85,7 +86,12 @@ namespace PapaNov.Humagen
                     Mathf.Lerp(target.BodyY(y),p.y*foot,1-Smooth(.09f,.23f,y)),
                     p.z*Mathf.Lerp(Mathf.Lerp(across,neck,high),girth,leg));
                 if(humerus<=0)return mapped;
-                var arm=new Vector3(side*b.x+(p.x-side*a.x)*limb,b.y+(p.y-a.y)*upper,p.z*upper);
+                // Blend radial scaling smoothly from ArmGirth on the upper/mid
+                // forearm into Dims.Hand at the wrist, matching BodyRig.Map so
+                // independent ArmGirth and Hand sliders never step at the cuff.
+                float armY=1.44f-(Mathf.Abs(p.x)-a.x)/source.ArmScale;
+                float radial=Mathf.Lerp(hand,upper,Smooth(.88f,1.08f,armY));
+                var arm=new Vector3(side*b.x+(p.x-side*a.x)*limb,b.y+(p.y-a.y)*radial,p.z*radial);
                 return Vector3.Lerp(mapped,arm,humerus);
             }
         }

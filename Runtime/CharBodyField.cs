@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace PapaNov.Humagen
@@ -10,6 +13,55 @@ namespace PapaNov.Humagen
         public readonly BodyRig Rig;
         BodySurface surface;
         internal BodySurface Surface=>surface??=new BodySurface(Rig,Human);
+        HandContact handContact;
+        Task<HandContact> pendingHands;
+
+        // The hand chart is immutable once the body surface has been built.
+        // Only solve CPU geometry here. Publishing the result and uploading
+        // the correction frames are both owned by the constructing thread.
+        internal Task BeginHandContact(CancellationToken cancel=default)
+        {
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if(handContact==null && pendingHands==null){
+                var source=Surface;
+                pendingHands=Task.Run(()=>SolveHands(source,cancel),cancel);
+            }
+#endif
+            return pendingHands;
+        }
+
+        HandContact SolveHands(BodySurface source,CancellationToken cancel=default)
+        {
+            var right=new HandContact.Side(Rig,source,1);
+            foreach(var step in right.Solve())cancel.ThrowIfCancellationRequested();
+            return new HandContact(Rig,right);
+        }
+
+        // Threadless refits drive the same solver from Step. Never expose a
+        // partially solved side, even if the request is dropped between slices.
+        internal IEnumerable<string> HandContactStages()
+        {
+            var right=new HandContact.Side(Rig,Surface,1);
+            foreach(var step in right.Solve())yield return step;
+            handContact=new HandContact(Rig,right);
+        }
+
+        internal HandContact HandContact
+        {
+            get
+            {
+                if(handContact!=null)return handContact;
+                if(pendingHands==null)return handContact=SolveHands(Surface);
+                try{return handContact=pendingHands.GetAwaiter().GetResult();}
+                finally{pendingHands=null;}
+            }
+        }
+
+        internal void FinishHandContact()
+        {
+            if(pendingHands!=null)_=HandContact;
+        }
+
         BodyHuman human;
         internal BodyHuman Human=>human??=new BodyHuman(Rig.Dims);
         public BodyField(BodyRig rig){Rig=rig;}
@@ -27,6 +79,7 @@ namespace PapaNov.Humagen
             if(key==lastKey){
                 f.surface=last.surface;f.human=last.human;
                 f.bare=last.bare;f.underHat=last.underHat;
+                f.handContact=last.handContact;
             }
             last=f;lastKey=key;
             return f;

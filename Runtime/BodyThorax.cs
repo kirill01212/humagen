@@ -172,22 +172,10 @@ namespace PapaNov.Humagen
         // smoothing cannot propagate it above the breast.
         void UpperContours(Vector3 tip,float full,float soft)
         {
-            if(d.Sex<=0)return;
-            float arm=Smooth(.42f,.92f,d.Sex*Smooth(.15f,.9f,soft));
-            if(arm==0 && nativeBreast==null)return;
+            if(d.Sex<=0 || nativeBreast==null)return;
             for(int k=0;k<nodes.Count;k++){
                 var v=nodes[k];
-                if(v.source>=0)continue;
-                if(v.part==Region.ArmL || v.part==Region.ArmR){
-                    float along=(Mathf.Abs(v.p.x)-rig.Bind[8].x)/rig.ArmScale;
-                    float shaft=arm*Smooth(.12f,.19f,along)*Smooth(.329f,.212f,along);
-                    if(shaft==0)continue;
-                    v.p.y+=shaft*(.072f*(v.p.y-rig.ShoulderY-.006f*d.Height)+.0007f*d.Height);
-                    v.p.z+=shaft*.051f*(v.p.z+.008f*d.Height);
-                    nodes[k]=v;
-                    continue;
-                }
-                if(nativeBreast==null || v.part!=Region.Trunk)continue;
+                if(v.source>=0 || v.part!=Region.Trunk)continue;
                 var move=nativeBreast[k];
                 if(move.sqrMagnitude==0)continue;
                 v.p+=move;

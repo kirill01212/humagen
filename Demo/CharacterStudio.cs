@@ -34,6 +34,11 @@ namespace PapaNov.Humagen
         bool superseded;
         float draftLift;
 
+        public enum Motion { Still, Curl, PullUp }
+        Motion motion;
+        bool paused;
+        float phase;
+
         /// <summary>True while any character in this studio is waiting for a new fit.</summary>
         public bool IsFitting => fit != null || Array.IndexOf(queued, true) >= 0;
 
@@ -130,6 +135,14 @@ namespace PapaNov.Humagen
             float h = displayed[selected].build.Height;
             float span = group ? Mathf.Max(2.42f, 3.82f / aspect) : face ? .55f : h * (1.34f + .23f*displayedLift[selected]);
             float y = group ? .925f : face ? h - .185f : h * (.515f + .13f*displayedLift[selected]);
+            if (motion != Motion.Still)
+            {
+                // Leave room above the hands for the controls and fit the
+                // widest pose even in a narrow portrait browser.
+                bool pull = motion == Motion.PullUp;
+                span = h * Mathf.Max(pull ? 1.88f : 1.67f, 1.36f / aspect);
+                y = h * (pull ? .755f : .67f);
+            }
             float distance = face ? 1.9f : 6.25f;
             lens.fieldOfView = Mathf.Atan(.5f * span / distance) * Mathf.Rad2Deg * 2;
             transform.SetPositionAndRotation(new Vector3(group ? 0 : Centres[selected], y, distance),
@@ -140,6 +153,7 @@ namespace PapaNov.Humagen
 
         public void Select(int index, Framing framing, Section tab)
         {
+            if (index != selected || framing != Framing.Full) StopMotion();
             selected = index;
             draft = models[index];
             draftLift = lift[index];
@@ -165,6 +179,7 @@ namespace PapaNov.Humagen
         {
             if (!float.IsFinite(armLift)) throw new ArgumentOutOfRangeException(nameof(armLift));
             if (!float.IsFinite(rotation)) throw new ArgumentOutOfRangeException(nameof(rotation));
+            StopMotion();
             draftLift = Mathf.Clamp01(armLift);
             if (lift[selected] != draftLift)
             {
@@ -186,16 +201,58 @@ namespace PapaNov.Humagen
             Apply(next);
         }
 
+        void StopMotion()
+        {
+            if (motion == Motion.Still) return;
+            motion = Motion.Still;
+            var figure = figures[selected];
+            figure.Pose(displayedLift[selected]);
+            // A gesture may have been interrupted before it reached its target.
+            for (int side = 0; side < 2; side++)
+                if (figure.GetHandPose((HandSide)side) != handPose[selected])
+                    figure.SetHandPose((HandSide)side, handPose[selected]);
+        }
+
+        /// <summary>Play or seek a four-second cycle on the selected figure.
+        /// Still restores the fitted stance, arm lift and gesture.</summary>
+        public void SetMotion(Motion next, float cycle = 0, bool play = true)
+        {
+            if ((uint)next > (uint)Motion.PullUp) throw new ArgumentOutOfRangeException(nameof(next));
+            if (!float.IsFinite(cycle)) throw new ArgumentOutOfRangeException(nameof(cycle));
+            if (next == Motion.Still) StopMotion();
+            else
+            {
+                motion = next;
+                view = Framing.Full;
+                phase = Mathf.Clamp01(cycle);
+                paused = !play;
+                SampleMotion();
+            }
+            Frame();
+        }
+
+        void SampleMotion()
+        {
+            if (motion == Motion.Curl) figures[selected].PoseLateralCurl(phase);
+            else if (motion == Motion.PullUp) figures[selected].PosePullUp(phase);
+        }
+
         void Update()
         {
             AdvanceFit();
             if (lastWidth != Screen.width || lastHeight != Screen.height) Frame();
-            foreach (var figure in figures)
-                if (figure.Root.gameObject.activeSelf)
+            for (int i = 0; i < figures.Length; i++)
+            {
+                var figure = figures[i];
+                if (!figure.Root.gameObject.activeSelf) continue;
+                figure.AnimateFace(Time.deltaTime);
+                if (i != selected || motion == Motion.Still) figure.AnimateHands(Time.deltaTime);
+                else if (!paused)
                 {
-                    figure.AnimateFace(Time.deltaTime);
-                    figure.AnimateHands(Time.deltaTime);
+                    phase = Mathf.Repeat(phase + Time.deltaTime / 4, 1);
+                    SampleMotion();
                 }
+            }
             Graphics.DrawMesh(screen, Matrix4x4.identity, backdrop, gameObject.layer, lens, 0, null,
                 UnityEngine.Rendering.ShadowCastingMode.Off, false);
         }
@@ -247,6 +304,7 @@ namespace PapaNov.Humagen
                     Place(index);
                     previous.Root.gameObject.SetActive(false);
                     previous.Dispose();
+                    if (index == selected) SampleMotion();
                     Frame();
                 }
             }
@@ -443,8 +501,20 @@ namespace PapaNov.Humagen
             if (Button(new Rect(Inset+185,534,111,36),"Portrait",draft.detail==DetailProfile.Portrait))
                 SetDetail(DetailProfile.Portrait);
             Fill(new Rect(Inset,580,Inner,1),Line);
-            draftLift = Slider(606,"Arm lift",draftLift,0,1,$"{draftLift*100:0}%",out bool arms);
-            poseDirty |= arms;
+            if (motion == Motion.Still)
+            {
+                draftLift = Slider(606,"Arm lift",draftLift,0,1,$"{draftLift*100:0}%",out bool arms);
+                poseDirty |= arms;
+            }
+            else
+            {
+                phase = Slider(606,"Cycle",phase,0,1,$"{phase*100:0}%",out bool seek);
+                if (seek)
+                {
+                    paused = true;
+                    SampleMotion();
+                }
+            }
             yaw[selected] = Slider(662,"Rotation",yaw[selected],-180,180,$"{yaw[selected]:0}°",out bool turn);
             if (turn) Place(selected);
             if (GUIUtility.hotControl == 0)
@@ -537,12 +607,18 @@ namespace PapaNov.Humagen
                 if (Button(new Rect(pane-341+i*103,30,101,37),Views[i],(int)view==i,true))
                     Select(selected,(Framing)i,section);
             for (int i=0;i<4;i++)
-                if (Button(new Rect(pane-341+i*77,74,75,32),Hands[i],(int)handPose[selected]==i,true))
+                if (Button(new Rect(pane-341+i*77,74,75,32),Hands[i],motion==Motion.Still && (int)handPose[selected]==i,true))
                 {
+                    if (motion != Motion.Still) SetMotion(Motion.Still);
                     handPose[selected] = (HandPosePreset)i;
                     figures[selected].TransitionHandPose(HandSide.Left, handPose[selected], .25f);
                     figures[selected].TransitionHandPose(HandSide.Right, handPose[selected], .25f);
                 }
+            if (Button(new Rect(pane-341,110,75,32),"Still",motion==Motion.Still,true)) SetMotion(Motion.Still);
+            if (Button(new Rect(pane-264,110,75,32),"Curl",motion==Motion.Curl,true)) SetMotion(Motion.Curl);
+            if (Button(new Rect(pane-187,110,75,32),"Pull-up",motion==Motion.PullUp,true)) SetMotion(Motion.PullUp);
+            if (motion != Motion.Still && Button(new Rect(pane-110,110,75,32),paused ? "Play" : "Pause",false,true))
+                paused = !paused;
             float bottom = viewHeight - 70;
             for (int i=0;i<4;i++)
             {

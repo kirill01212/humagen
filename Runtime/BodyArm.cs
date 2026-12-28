@@ -146,8 +146,201 @@ namespace PapaNov.Humagen
                 }
             }
             Axilla();
-            if(Figure.UseAssetHead){RefineYoke();Proportions();}
-            DownNormals();
+            if(Figure.UseAssetHead){RefineYoke();Proportions();RefineArmContour();}
+            FinishShoulderTargets();
+        }
+
+        // Measure the rib wall on the spread body, excluding arm-weighted skin.
+        internal float FlankWidth()
+        {
+            float flank=0;
+            foreach(var node in nodes){
+                float down=(rig.ShoulderY-node.p.y)/rig.ArmScale;
+                if(down>.18f && down<.40f && Figure.ArmShare(node.weight)==0)
+                    flank=Mathf.Max(flank,Mathf.Abs(node.p.x));
+            }
+            return flank;
+        }
+
+        // The amount of room for the fold between the ribs and the socket,
+        // expressed as a fraction of the upper arm radius.
+        internal float AxillaClearance()=>Smooth(0,.040f*rig.ArmGirth,rig.Bind[8].x-FlankWidth());
+
+        // Post-shoulder arm refinement strictly on arm-weighted vertices
+        // (ArmShare > 0). Runs after Axilla/RefineYoke/RelaxShoulder(Hang) so
+        // non-arm trunk vertices >6cm from the arm stay 0.000mm unchanged,
+        // while eliminating the anterior shoulder step, separating muscular vs
+        // full/soft arms, and giving long thin forearms natural teardrop taper.
+        void RefineArmContour()
+        {
+            float bmi=d.Mass/(d.Height*d.Height);
+            float fatIdx=Smooth(21f,34f,bmi-3.5f*(d.Muscle-.45f));
+            float muscIdx=Smooth(.40f,.92f,d.Muscle)*(1f-.55f*Smooth(27f,35f,bmi));
+            // 1. Sculpt upper arm and forearm strictly in arm-length-normalized pattern y
+            //    on free arm vertices (ArmL/ArmR, ArmShare > 0.5).
+            const float low=0.895f,high=1.39f,step=.01f;
+            int bins=Mathf.RoundToInt((high-low)/step)+1;
+            var used=new bool[nodes.Count];
+            foreach(var f in skin){used[f.a]=used[f.b]=used[f.c]=true;}
+            for(int side=-1;side<=1;side+=2){
+                var part=side<0?Region.ArmL:Region.ArmR;
+                var members=new System.Collections.Generic.List<int>();
+                for(int k=0;k<nodes.Count;k++){
+                    var v=nodes[k];
+                    if(!used[k] || v.source>=0 || v.part!=part)continue;
+                    if(Figure.ArmShare(v.weight)<.5f)continue;
+                    members.Add(k);
+                }
+                if(members.Count==0)continue;
+                var centre=new Vector2[bins];var width=new float[bins];var depth=new float[bins];
+                var found=new bool[bins];
+                for(int b=0;b<bins;b++){
+                    float y=low+b*step;
+                    float y0=float.MaxValue,y1=float.MinValue,z0=float.MaxValue,z1=float.MinValue;
+                    foreach(int k in members){
+                        var v=nodes[k];
+                        if(Mathf.Abs(v.pattern.y-y)>.016f)continue;
+                        y0=Mathf.Min(y0,v.p.y);y1=Mathf.Max(y1,v.p.y);
+                        z0=Mathf.Min(z0,v.p.z);z1=Mathf.Max(z1,v.p.z);
+                    }
+                    if(y1<y0)continue;
+                    found[b]=true;
+                    centre[b]=new Vector2(.5f*(y0+y1),.5f*(z0+z1));
+                    width[b]=y1-y0;depth[b]=Mathf.Max(z1-z0,1e-4f);
+                }
+                for(int b=0;b<bins;b++)if(!found[b]){
+                    int n=b;while(n<bins && !found[n])n++;
+                    int m=b;while(m>=0 && !found[m])m--;
+                    int src=n<bins?n:m;if(src<0)break;
+                    centre[b]=centre[src];width[b]=width[src];depth[b]=depth[src];
+                }
+                for(int pass=0;pass<3;pass++){
+                    var c2=(Vector2[])centre.Clone();var w2=(float[])width.Clone();var d2=(float[])depth.Clone();
+                    for(int b=0;b<bins;b++){
+                        Vector2 cs=Vector2.zero;float ws=0,ds=0,ts=0;
+                        for(int o=-2;o<=2;o++){
+                            int j=Mathf.Clamp(b+o,0,bins-1);float t=3-Mathf.Abs(o);
+                            cs+=t*c2[j];ws+=t*w2[j];ds+=t*d2[j];ts+=t;
+                        }
+                        centre[b]=cs/ts;width[b]=ws/ts;depth[b]=ds/ts;
+                    }
+                }
+                foreach(int k in members){
+                    var v=nodes[k];
+                    float y=v.pattern.y;
+                    if(y<low || y>high)continue;
+                    float t=(y-low)/step;
+                    int b=Mathf.Min(bins-2,Mathf.FloorToInt(t));t-=b;
+                    var c=Vector2.Lerp(centre[b],centre[b+1],t);
+                    float half=.5f*Mathf.Lerp(width[b],width[b+1],t);
+                    float halfD=.5f*Mathf.Lerp(depth[b],depth[b+1],t);
+                    float lateral=v.p.y-c.x,front=v.p.z-c.y;
+                    float latN=lateral/Mathf.Max(half,1e-4f);
+                    float frontN=front/Mathf.Max(halfD,1e-4f);
+
+                    float env=Smooth(low,low+.035f,y)*Smooth(high,high-.055f,y);
+                    float deltCap=Bell(y-1.355f,.045f)*Smooth(1.29f,1.34f,y)*Smooth(-.2f,.8f,latN);
+                    float deltInsert=Bell(y-1.300f,.032f)*Smooth(.15f,.75f,latN);
+                    float biceps=Bell(y-1.235f,.055f)*Smooth(.05f,.85f,frontN);
+                    float triceps=Bell(y-1.255f,.058f)*Smooth(.05f,.85f,-frontN);
+                    float softUpper=Bell(y-1.260f,.085f);
+                    float elbowZone=Bell(y-1.140f,.048f);
+                    // Broad, graceful teardrop forearm swell (y~1.062, width 0.072) — never pointy.
+                    float foreBelly=Bell(y-1.062f,.072f)*Smooth(.915f,1.01f,y)*Smooth(1.165f,1.095f,y);
+                    float brachio=foreBelly*Smooth(-.2f,.8f,frontN)*Smooth(-.3f,.7f,latN);
+                    float distalTaper=Bell(y-.940f,.045f)*Smooth(.898f,.925f,y)*Smooth(1.035f,.970f,y);
+                    float leanFemaleElbow=d.Sex*(1f-.75f*fatIdx)*elbowZone;
+
+                    float latScale=1f+env*(
+                        muscIdx*(.045f*deltCap-.016f*deltInsert+.034f*biceps+.028f*triceps+.028f*foreBelly+.014f*brachio-.024f*distalTaper)
+                        +fatIdx*(.028f*softUpper+.020f*elbowZone+.010f*foreBelly)
+                        +(1f-fatIdx)*(.038f*foreBelly+.014f*brachio-.018f*distalTaper)
+                        +.095f*leanFemaleElbow);
+
+                    float frontScale=1f+env*(
+                        muscIdx*(.032f*deltCap+.060f*biceps+.052f*triceps+.028f*foreBelly+.012f*brachio-.020f*distalTaper)
+                        +fatIdx*(.052f*softUpper*Smooth(-.1f,.8f,-frontN)+.022f*softUpper+.018f*elbowZone+.012f*foreBelly)
+                        +(1f-fatIdx)*(.036f*foreBelly+.012f*brachio-.015f*distalTaper)
+                        +.080f*leanFemaleElbow);
+
+                    v.p.y=c.x+lateral*latScale;
+                    v.p.z=c.y+front*frontScale;
+                    nodes[k]=v;
+                }
+            }
+
+            // 2. Smooth the hanging shoulder/deltoid transition directly in the
+            //    hanging pose on arm-weighted vertices only (ArmShare > 0.02),
+            //    keeping all trunk vertices (ArmShare == 0) pinned identically.
+            var posed=new Vector3[nodes.Count];
+            var zone=new float[nodes.Count];
+            var active=new System.Collections.Generic.List<int>();
+            for(int k=0;k<nodes.Count;k++){
+                var v=nodes[k];
+                float aw=Figure.ArmShare(v.weight);
+                posed[k]=aw>0?Hang(k,v.p+down[k],out _):v.p+down[k];
+                if(!used[k] || v.source>=0 || aw<=.02f)continue;
+                int side=v.p.x<0?-1:1;
+                var pivot=rig.Bind[side<0?5:8];
+                float dx=side*(posed[k].x-pivot.x);
+                float dy=posed[k].y-pivot.y;
+                float z=Smooth(.02f,.22f,aw)
+                    *Smooth(-.055f,.015f,dx)*Smooth(.13f,.055f,dx)
+                    *Smooth(-.14f,-.05f,dy)*Smooth(.085f,.035f,dy);
+                if(z>0){zone[k]=z;active.Add(k);}
+            }
+            if(active.Count==0)return;
+            var links=new System.Collections.Generic.Dictionary<int,System.Collections.Generic.List<int>>();
+            void Link(int a,int b){
+                if(zone[a]<=0)return;
+                if(!links.TryGetValue(a,out var l))links[a]=l=new System.Collections.Generic.List<int>(8);
+                if(!l.Contains(b))l.Add(b);
+            }
+            foreach(var f in skin){
+                Link(f.a,f.b);Link(f.a,f.c);Link(f.b,f.a);Link(f.b,f.c);Link(f.c,f.a);Link(f.c,f.b);
+            }
+            var startPos=(Vector3[])posed.Clone();
+            var next=new Vector3[active.Count];
+            for(int pass=0;pass<6;pass++){
+                for(int i=0;i<active.Count;i++){
+                    int k=active[i];
+                    if(!links.TryGetValue(k,out var l) || l.Count==0){next[i]=posed[k];continue;}
+                    var c=Vector3.zero;
+                    foreach(int j in l)c+=posed[j];
+                    c/=l.Count;
+                    next[i]=Vector3.Lerp(posed[k],c,.42f*zone[k]);
+                }
+                for(int i=0;i<active.Count;i++)posed[active[i]]=next[i];
+            }
+            float opening=AxillaClearance();
+            foreach(int k in active){
+                var delta=posed[k]-startPos[k];
+                // Round the turn from the axillary roof onto the inner arm.
+                // Limit it to an open hollow in the hanging pose. Pin the
+                // rib wall, the outside of the arm and the shaft below it.
+                int side=nodes[k].p.x<0?-1:1;
+                float g=rig.ArmGirth;
+                var p=(posed[k]-rig.Bind[side<0?5:8])/g;
+                float inset=-side*p.x;
+                float pocket=Smooth(.008f,.018f,inset)*Smooth(.065f,.046f,inset)
+                    *Smooth(-.074f,-.105f,p.y)*Smooth(-.177f,-.135f,p.y)
+                    *Smooth(.100f,.060f,Mathf.Abs(p.z));
+                float share=Figure.ArmShare(nodes[k].weight);
+                float roll=Smooth(.52f,.82f,share);
+                float fold=Smooth(.08f,.25f,share)*Smooth(.70f,.31f,share);
+                // The anterior fold rises onto the chest. The posterior
+                // fold hangs lower and turns farther round the upper arm.
+                float front=Smooth(.004f,.021f,p.z);
+                float back=Smooth(-.006f,-.028f,p.z)*Smooth(.06f,.52f,share);
+                float drape=Smooth(1,.94f,share)*(.003f*roll+.006f*back);
+                float outward=.0045f*roll*Smooth(.016f,.026f,inset)
+                    +.0036f*fold*(1-front)*Smooth(.046f,.015f,Mathf.Abs(p.z));
+                float lift=.003f*fold*front-drape;
+                delta+=g*opening*pocket*new Vector3(side*outward,lift,0);
+                if(delta.sqrMagnitude<1e-12f)continue;
+                Hang(k,nodes[k].p+down[k],out var blend);
+                down[k]+=blend.inverse.MultiplyVector(delta);
+            }
         }
 
         // Posed position and blended skinning matrix of a skin node in the
@@ -232,7 +425,7 @@ namespace PapaNov.Humagen
         // transpose. Give each moved vertex the rest normal that the hanging
         // pose turns into the normal of the corrected, posed surface.
         internal Vector3[] downNormal;
-        void DownNormals()
+        void FinishShoulderTargets()
         {
             downNormal=new Vector3[nodes.Count];
             var posed=new Vector3[nodes.Count];
@@ -254,6 +447,28 @@ namespace PapaNov.Humagen
                 if(!touched[k] || sum[k].sqrMagnitude==0)continue;
                 downNormal[k]=blend[k].inverse.MultiplyVector(sum[k].normalized).normalized;
             }
+            if(!Figure.UseAssetHead)return;
+            // Keep the hanging, raised and forward targets fixed when
+            // redistributing the residual turn in the spread surface.
+            // Run last so even round-off in the spread offsets cannot
+            // propagate through the hanging pose's neighbour iterations.
+            var rest=posed;
+            var used=touched;
+            System.Array.Clear(used,0,used.Length);
+            foreach(var f in skin)used[f.a]=used[f.b]=used[f.c]=true;
+            var armNodes=new System.Collections.Generic.List<int>();
+            for(int i=0;i<nodes.Count;i++){
+                rest[i]=nodes[i].p;
+                if(used[i] && nodes[i].source<0 && Figure.ArmShare(nodes[i].weight)>0)armNodes.Add(i);
+            }
+            FairPosteriorShoulder(rest,armNodes,sum,(i,shift)=>{
+                var v=nodes[i];
+                v.p+=shift;
+                nodes[i]=v;
+                down[i]-=shift;
+                raised[i]-=shift;
+                forward[i]-=shift;
+            });
         }
     }
 }

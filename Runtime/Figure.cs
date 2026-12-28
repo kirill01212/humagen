@@ -78,7 +78,12 @@ namespace PapaNov.Humagen
             clothing.SetVector("_NeckProfile",Field.Surface.NeckProfile);
             try
             {
-                Wardrobe.Dress(this,outfit);
+                // Solve the hands while drafting the outfit. Mesh upload
+                // normally consumes the result. Also join on a cache hit
+                // or a failed draft, before handing off or disposing.
+                if(UseAssetHead)Field.BeginHandContact();
+                try{Wardrobe.Dress(this,outfit);}
+                finally{Field.FinishHandContact();}
                 JoinHead(build);
                 Pose(armLift);
             }
@@ -107,6 +112,8 @@ namespace PapaNov.Humagen
 
         public void Dispose()
         {
+            lateralCurl?.Dispose();
+            lateralCurl=null;
             ReleaseHumanoid();
             Free(clothing);
             if(dermisChart)Free(dermisChart);

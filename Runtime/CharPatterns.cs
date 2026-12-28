@@ -258,21 +258,33 @@ namespace PapaNov.Humagen
                 pieces.Add(piece);
             }
 
+            Mesh BeginUpload(int g) => vertices.Count==0?null:Finish(g==0?"Crew":"Vest");
+
             Mesh Upload(int g)
             {
+                var mesh=BeginUpload(g);
+                if(!mesh)return null;
+                if(UseAssetHead && g==0){
+                    foreach(var step in ShoulderShapes(mesh)){}
+                    foreach(var step in HandContactShapes(mesh)){}
+                }
+                EndUpload(mesh,g);
+                return mesh;
+            }
+
+            void EndUpload(Mesh mesh,int g)
+            {
                 var m=this;
-                if(m.vertices.Count==0)return null;
-                var mesh=m.Finish(g==0?"Crew":"Vest");
-                if(UseAssetHead && g==0){m.ShoulderShapes(mesh);}
                 m.SeatedShape(mesh);
                 if(UseAssetHead)m.ClothShapes(mesh,g);
+                // Append the corrective frames without renumbering existing channels.
+                if(UseAssetHead && g==0)m.ForearmShapes(mesh);
                 if(m.seam>0){
                     // The face reads this exact tangent from the visible body.
                     var normals=mesh.normals;var ring=m.field.Surface.throatNormal;
                     for(int j=0;j<m.seam;j++)normals[j]=ring[j];
                     mesh.normals=normals;
                 }
-                return mesh;
             }
 
             // Weight functions take the pattern point, i.e. the inverse of

@@ -71,6 +71,8 @@ Plugins/WebGL/libAtelierFace.a	Project and compiler runtime	Project + Apache-2.0
 Plugins/x86_64/AtelierFace.dll	Project and compiler runtime	Project + Apache-2.0 WITH LLVM-exception + MIT + MinGW-w64 public domain and ZPL-2.1
 Plugins/x86_64/libAtelierFace.so	Project and compiler runtime	Project + GCC Runtime Library Exception 3.1 for eligible target code
 README.md	Project	Project
+Runtime/ArmAnimatorBridge.cs	Project	Project
+Runtime/ArmCorrectives.cs	Project	Project
 Runtime/BaseLayer.cs	Project	Project
 Runtime/BodyAnatomy.cs	Project	Project
 Runtime/BodyArm.cs	Project	Project
@@ -107,6 +109,7 @@ Runtime/FaceRuntime.cs	Project	Project
 Runtime/FaceSpec.cs	Project	Project
 Runtime/FacingIndex.cs	Project	Project
 Runtime/Figure.cs	Project	Project
+Runtime/FigureArmMotion.cs	Project	Project
 Runtime/FigureCarrier.cs	Project	Project
 Runtime/FigureClothLod.cs	Project	Project
 Runtime/FigureCut.cs	Project	Project
@@ -125,14 +128,19 @@ Runtime/FigureJacket.cs	Project	Project
 Runtime/FigureModel.cs	Project	Project
 Runtime/FigureOptics.cs	Project	Project
 Runtime/FigurePanels.cs	Project	Project
+Runtime/FigurePull.cs	Project	Project
 Runtime/FigureShoulder.cs	Project	Project
 Runtime/FigureSizing.cs	Project	Project
+Runtime/FigureSlope.cs	Project	Project
 Runtime/FigureThermal.cs	Project	Project
 Runtime/FigureTrims.cs	Project	Project
 Runtime/FigureVests.cs	Project	Project
 Runtime/FigureWetsuit.cs	Project	Project
 Runtime/FigureWoodland.cs	Project	Project
+Runtime/HandContact.cs	Project	Project
+Runtime/HandMotion.cs	Project	Project
 Runtime/HandRigData.cs	Project	Project
+Runtime/LateralCurl.cs	Project	Project
 Runtime/Resources/Humagen/BodyDermalSurface.png	MakeHuman	CC0-1.0 inputs + project processing
 Runtime/Resources/Humagen/BodyDermis.cginc	Project	Project
 Runtime/Resources/Humagen/BodyDermis0.png	MakeHuman	CC0-1.0 inputs + project processing
@@ -177,6 +185,7 @@ Runtime/StudioPose.cs	Project	Project
 Runtime/WoodlandSleeveDrape.cs	Project	Project
 Runtime/WoodlandTrouserDrape.cs	Project	Project
 Samples~/Demo/Studio.unity	Project	Project
+Tests/Editor/ArmMotionTests.cs	Project	Project
 Tests/Editor/BaseTests.cs	Project	Project
 Tests/Editor/ClassicHairTests.cs	Project	Project
 Tests/Editor/FaceShapeTests.cs	Project	Project
